@@ -116,51 +116,85 @@ def test_4_model_predictions():
     )
 
 
-def verify_mysql_crud_if_connected():
+def test_5_api_endpoints():
+    print("\n[Test 5] Testing FastAPI REST Endpoints...")
+    r_root = client.get("/")
+    assert r_root.status_code == 200
+    assert r_root.json()["status"] == "Online and Operational"
+
+    r_health = client.get("/health")
+    assert r_health.status_code == 200
+    assert r_health.json()["status"] == "healthy"
+    assert r_health.json()["models_loaded"]["crop_stress_classifier"] is True
+    assert r_health.json()["models_loaded"]["irrigation_priority_regressor"] is True
+    assert r_health.json()["models_loaded"]["feature_scaler"] is True
+
+    assert client.get("/docs").status_code == 200
+    assert client.get("/redoc").status_code == 200
+
+    r_info = client.get("/api/dataset/info")
+    assert r_info.status_code == 200
+    assert r_info.json()["total_records"] in [6654, 7386]
+
+    assert len(client.get("/api/districts").json()["districts"]) >= 158
+    assert len(client.get("/api/clusters/regions").json()["districts_clustered"]) >= 158
+    assert len(client.get("/api/irrigation/priority").json()["ranked_districts"]) >= 158
+
+    r_eval = client.get("/api/models/evaluation")
+    assert r_eval.status_code == 200
+    eval_data = r_eval.json()
+    assert eval_data["best_classifier"] == "Random Forest Classifier"
+    assert eval_data["classification"]["Random Forest Classifier"]["accuracy"] == 0.9955
+    assert eval_data["best_regressor"] == "Random Forest Regressor"
+    assert eval_data["regression"]["Random Forest Regressor"]["r2_score"] == 0.9952
+
+    r_prof = client.get("/api/district-profile?state=Telangana&district=Karimnagar")
+    assert r_prof.status_code == 200
+    assert r_prof.json()["lgd_code"] == 508
+
+    assert client.get("/api/coverage-report").json()["total_districts"] >= 700
+    assert client.get("/api/districts/all").json()["total_authentic_districts"] >= 700
+
     res_db = client.get("/api/db/health")
     assert res_db.status_code == 200
     db_info = res_db.json()
     assert "connected" in db_info
 
-    if not db_info.get("connected"):
-        return
+    if db_info.get("connected"):
+        res_hist = client.get("/api/predictions/history")
+        assert res_hist.status_code == 200
+        assert res_hist.json()["status"] == "success"
 
-    res_hist = client.get("/api/predictions/history")
-    assert res_hist.status_code == 200
-    assert res_hist.json()["status"] == "success"
+        create_payload = {
+            "farmer_name": "Pytest Automated Check",
+            "phone": "9000000000",
+            "village": "Test Village",
+            "state_name": "Telangana",
+            "district_name": "Khammam",
+            "primary_crop": "Cotton",
+            "soil_type": "Loamy",
+            "land_area_acres": 3.0,
+        }
+        res_create = client.post("/api/farmers", json=create_payload)
+        assert res_create.status_code == 200
+        farmer_id = res_create.json()["farmer"]["farmer_id"]
 
-    create_payload = {
-        "farmer_name": "Pytest Automated Check",
-        "phone": "9000000000",
-        "village": "Test Village",
-        "state_name": "Telangana",
-        "district_name": "Khammam",
-        "primary_crop": "Cotton",
-        "soil_type": "Loamy",
-        "land_area_acres": 3.0,
-    }
-    res_create = client.post("/api/farmers", json=create_payload)
-    assert res_create.status_code == 200
-    farmer_id = res_create.json()["farmer"]["farmer_id"]
+        update_payload = {
+            "farmer_name": "Pytest Automated Updated",
+            "phone": "9000000001",
+            "village": "Test Village",
+            "state_name": "Telangana",
+            "district_name": "Khammam",
+            "primary_crop": "Rice",
+            "soil_type": "Alluvial",
+            "land_area_acres": 4.0,
+        }
+        res_update = client.put(f"/api/farmers/{farmer_id}", json=update_payload)
+        assert res_update.status_code == 200
 
-    update_payload = {
-        "farmer_name": "Pytest Automated Updated",
-        "phone": "9000000001",
-        "village": "Test Village",
-        "state_name": "Telangana",
-        "district_name": "Khammam",
-        "primary_crop": "Rice",
-        "soil_type": "Alluvial",
-        "land_area_acres": 4.0,
-    }
-    res_update = client.put(f"/api/farmers/{farmer_id}", json=update_payload)
-    assert res_update.status_code == 200
+        res_delete = client.delete(f"/api/farmers/{farmer_id}")
+        assert res_delete.status_code == 200
 
-    res_delete = client.delete(f"/api/farmers/{farmer_id}")
-    assert res_delete.status_code == 200
-
-
-def verify_prediction_endpoints():
     payload_14 = {
         "temperature": 32.0,
         "temp_max": 38.0,
@@ -252,48 +286,6 @@ def verify_prediction_endpoints():
     assert r_pri.status_code == 200
     assert 0.0 <= r_pri.json()["irrigation_priority_index"] <= 100.0
 
-
-def test_5_api_endpoints():
-    print("\n[Test 5] Testing FastAPI REST Endpoints...")
-    r_root = client.get("/")
-    assert r_root.status_code == 200
-    assert r_root.json()["status"] == "Online and Operational"
-
-    r_health = client.get("/health")
-    assert r_health.status_code == 200
-    assert r_health.json()["status"] == "healthy"
-    assert r_health.json()["models_loaded"]["crop_stress_classifier"] is True
-    assert r_health.json()["models_loaded"]["irrigation_priority_regressor"] is True
-    assert r_health.json()["models_loaded"]["feature_scaler"] is True
-
-    assert client.get("/docs").status_code == 200
-    assert client.get("/redoc").status_code == 200
-
-    r_info = client.get("/api/dataset/info")
-    assert r_info.status_code == 200
-    assert r_info.json()["total_records"] in [6654, 7386]
-
-    assert len(client.get("/api/districts").json()["districts"]) >= 158
-    assert len(client.get("/api/clusters/regions").json()["districts_clustered"]) >= 158
-    assert len(client.get("/api/irrigation/priority").json()["ranked_districts"]) >= 158
-
-    r_eval = client.get("/api/models/evaluation")
-    assert r_eval.status_code == 200
-    eval_data = r_eval.json()
-    assert eval_data["best_classifier"] == "Random Forest Classifier"
-    assert eval_data["classification"]["Random Forest Classifier"]["accuracy"] == 0.9955
-    assert eval_data["best_regressor"] == "Random Forest Regressor"
-    assert eval_data["regression"]["Random Forest Regressor"]["r2_score"] == 0.9952
-
-    r_prof = client.get("/api/district-profile?state=Telangana&district=Karimnagar")
-    assert r_prof.status_code == 200
-    assert r_prof.json()["lgd_code"] == 508
-
-    assert client.get("/api/coverage-report").json()["total_districts"] >= 700
-    assert client.get("/api/districts/all").json()["total_authentic_districts"] >= 700
-
-    verify_mysql_crud_if_connected()
-    verify_prediction_endpoints()
     print("  -> PASSED: All REST endpoints, MySQL CRUD checks, and predictions returned HTTP 200.")
 
 

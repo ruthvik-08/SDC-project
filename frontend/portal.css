@@ -25,7 +25,6 @@
   --knob-pointer: #2e7d32;
 
   --ease-genie: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-elastic: cubic-bezier(0.34, 1.45, 0.64, 1);
   --ease-natural: cubic-bezier(0.4, 0.0, 0.2, 1);
   --dur-fast: 160ms;
   --dur-med: 280ms;
@@ -392,7 +391,6 @@ p.lead { font-size: 17.5px; line-height: 1.62; opacity: 0.94; margin-bottom: 28p
 
 #app {
   --geo-bg: #171615;
-  --geo-bg-sec: #211F1D;
   --geo-surface: rgba(41, 38, 35, 0.94);
   --geo-surface-bar: rgba(33, 31, 29, 0.96);
   --geo-surface-solid: #332F2B;
@@ -400,12 +398,8 @@ p.lead { font-size: 17.5px; line-height: 1.62; opacity: 0.94; margin-bottom: 28p
   --geo-text: #F5F1EB;
   --geo-muted: #AAA198;
   --geo-accent: #F28C45;
-  --geo-accent-sec: #E9A23B;
   --geo-highlight: #FFC66D;
   --geo-glow: rgba(242, 140, 69, 0.45);
-  --geo-warn: #EF873D;
-  --geo-danger: #D94740;
-  --geo-safe: #48A66A;
   color-scheme: dark;
   color: var(--geo-text);
   display: none;
@@ -420,7 +414,6 @@ p.lead { font-size: 17.5px; line-height: 1.62; opacity: 0.94; margin-bottom: 28p
 
 #app[data-basemap="light"]:not([data-contrast="dark"]) {
   --geo-bg: #fafaf8;
-  --geo-bg-sec: #f3efe9;
   --geo-surface: rgba(255, 255, 255, 0.94);
   --geo-surface-bar: rgba(244, 240, 234, 0.96);
   --geo-surface-solid: #f4f0ea;
@@ -428,7 +421,6 @@ p.lead { font-size: 17.5px; line-height: 1.62; opacity: 0.94; margin-bottom: 28p
   --geo-text: #1c1a18;
   --geo-muted: #7a746d;
   --geo-accent: #d96b27;
-  --geo-accent-sec: #c97f1d;
   --geo-highlight: #b5573a;
   --geo-glow: rgba(242, 140, 69, 0.35);
   color-scheme: light;
@@ -593,10 +585,6 @@ p.lead { font-size: 17.5px; line-height: 1.62; opacity: 0.94; margin-bottom: 28p
   white-space: nowrap;
   flex-shrink: 0;
   font-family: 'JetBrains Mono', monospace;
-}
-
-@media (max-width: 1120px) {
-  .coverage-badge { display: none; }
 }
 
 .bar-select {
@@ -1167,10 +1155,6 @@ progress.geo-loading-progress {
   color: var(--geo-muted);
   font-weight: 600;
 }
-
-.leg { display: flex; height: 10px; border-radius: 4px; overflow: hidden; margin-top: 8px; }
-.leg div { flex: 1; }
-.legl { display: flex; justify-content: space-between; font-size: 10px; color: var(--geo-muted); margin-top: 4px; font-weight: 600; }
 
 .subview { display: none; padding-bottom: 80px; }
 .subview.on { display: block; }
@@ -1851,6 +1835,7 @@ th.sortable.desc .sort-icon { opacity: 1; color: var(--acc); transform: translat
 }
 
 @media (max-width: 1120px) {
+  .coverage-badge { display: none; }
   .nav-theme-toggle { order: 1; }
   .nav-links-wrap { order: 2; width: 100%; }
 }

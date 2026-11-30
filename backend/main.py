@@ -55,68 +55,6 @@ def pick_number(data, keys, default_value):
     return float(default_value)
 
 
-def get_classifier_input(classifier, raw_df, scaled_df):
-    if hasattr(classifier, "steps") or hasattr(classifier, "estimators"):
-        return raw_df
-    return scaled_df
-
-
-def get_priority_details_for_predict(priority_index):
-    if priority_index >= 60.0:
-        return (
-            "Critical Priority",
-            "45–55 mm",
-            "Severe moisture exhaustion, immediate intervention needed.",
-            "CRITICAL: Severe moisture exhaustion. Immediate canal or tubewell release required.",
-        )
-    if priority_index >= 45.0:
-        return (
-            "High Priority",
-            "35–45 mm",
-            "High stress, significant water deficit impacting crop growth.",
-            "HIGH: Rapid soil moisture depletion observed. Schedule irrigation within 24–48 hours.",
-        )
-    if priority_index >= 30.0:
-        return (
-            "Medium Priority",
-            "20–30 mm",
-            "Mild to moderate stress, early signs of water limitation.",
-            "MODERATE: Soil moisture depleting. Plan irrigation cycle within 3–4 days.",
-        )
-    return (
-        "Low Priority",
-        "Routine / Nil",
-        "Optimal conditions, crop is healthy.",
-        "ADEQUATE: Moisture levels optimal. Continue standard crop monitoring.",
-    )
-
-
-def get_priority_details_for_schedule(priority_index):
-    if priority_index >= 60.0:
-        return (
-            "Critical Priority",
-            "45–55 mm",
-            "CRITICAL: Severe moisture exhaustion. Immediate canal or tubewell release required.",
-        )
-    if priority_index >= 45.0:
-        return (
-            "High Priority",
-            "35–45 mm",
-            "HIGH: Rapid soil moisture depletion observed. Schedule irrigation within 24–48 hours.",
-        )
-    if priority_index >= 30.0:
-        return (
-            "Medium Priority",
-            "20–30 mm",
-            "MODERATE: Soil wetness is depleting. Schedule irrigation in 48-72 hours.",
-        )
-    return (
-        "Low Priority",
-        "Routine / Nil",
-        "ADEQUATE: Moisture levels optimal. Continue standard monitoring.",
-    )
-
-
 def format_farmer_row(row):
     if row.get("land_area_acres") is not None:
         row["land_area_acres"] = float(row["land_area_acres"])
@@ -135,80 +73,51 @@ def format_farmer_row(row):
     return row
 
 
-def format_history_row(row):
-    numeric_fields = [
-        "temperature",
-        "humidity",
-        "rainfall",
-        "soil_moisture",
-        "soil_ph",
-        "soil_organic_carbon",
-        "priority_index",
-        "daily_deficit",
-    ]
-    for key in numeric_fields:
-        if row.get(key) is not None:
-            row[key] = float(row[key])
-        else:
-            row[key] = 0.0
-
-    if row.get("predicted_at"):
-        row["predicted_at"] = row["predicted_at"].strftime("%Y-%m-%d %H:%M")
-    else:
-        row["predicted_at"] = ""
-    return row
-
-
-def load_district_lookups(master_df):
-    dist_base = master_df[master_df["granularity"] == "district_baseline"].copy()
-    india_agri = pd.DataFrame(
-        {
-            "State": dist_base["state"],
-            "District": dist_base["district"],
-            "LGD_Code": dist_base["district_lgd_code"],
-            "Latitude": dist_base["latitude"],
-            "Longitude": dist_base["longitude"],
-            "Rainfall": np.round(dist_base["rainfall"] * 365.0, 1),
-            "Temperature": dist_base["temperature"],
-            "Humidity": dist_base["humidity"],
-            "Soil_Type": dist_base["soil_type"],
-            "Soil_Moisture": dist_base["effective_soil_wetness"],
-            "Irrigation_Coverage": 45.0,
-            "Crop": dist_base["crop_type"],
-            "Crop_Area": 50000,
-            "Crop_Production": 150000,
-            "Crop_Yield": 3.0,
-            "Data_Year": "2024-25",
-        }
-    )
-
-    agri_index = {}
-    for _, row in india_agri.iterrows():
-        c_state = clean_name(row["State"])
-        c_dist = clean_name(row["District"])
-        row_dict = row.to_dict()
-        agri_index[(c_state, c_dist)] = row_dict
-        agri_index[c_dist] = row_dict
-
-    soil_lookup = {}
-    for (st, dt), grp in master_df.groupby(["state", "district"]):
-        if "soil_ph" in grp:
-            ph_val = round(float(grp["soil_ph"].iloc[0]), 1)
-        else:
-            ph_val = 7.4
-
-        if "soil_organic_carbon" in grp:
-            soc_val = round(float(grp["soil_organic_carbon"].iloc[0]), 2)
-        else:
-            soc_val = 0.48
-
-        soil_lookup[(clean_name(st), clean_name(dt))] = {"ph": ph_val, "soc": soc_val}
-
-    return dist_base, india_agri, agri_index, soil_lookup
-
-
 df_master = pd.read_csv("data/processed/krishijal_master_dataset.csv")
-df_dist_base, df_india_agri, district_agri_index, master_district_soil = load_district_lookups(df_master)
+
+df_dist_base = df_master[df_master["granularity"] == "district_baseline"].copy()
+df_india_agri = pd.DataFrame(
+    {
+        "State": df_dist_base["state"],
+        "District": df_dist_base["district"],
+        "LGD_Code": df_dist_base["district_lgd_code"],
+        "Latitude": df_dist_base["latitude"],
+        "Longitude": df_dist_base["longitude"],
+        "Rainfall": np.round(df_dist_base["rainfall"] * 365.0, 1),
+        "Temperature": df_dist_base["temperature"],
+        "Humidity": df_dist_base["humidity"],
+        "Soil_Type": df_dist_base["soil_type"],
+        "Soil_Moisture": df_dist_base["effective_soil_wetness"],
+        "Irrigation_Coverage": 45.0,
+        "Crop": df_dist_base["crop_type"],
+        "Crop_Area": 50000,
+        "Crop_Production": 150000,
+        "Crop_Yield": 3.0,
+        "Data_Year": "2024-25",
+    }
+)
+
+district_agri_index = {}
+for _, row in df_india_agri.iterrows():
+    c_state = clean_name(row["State"])
+    c_dist = clean_name(row["District"])
+    row_dict = row.to_dict()
+    district_agri_index[(c_state, c_dist)] = row_dict
+    district_agri_index[c_dist] = row_dict
+
+master_district_soil = {}
+for (st, dt), grp in df_master.groupby(["state", "district"]):
+    if "soil_ph" in grp:
+        ph_val = round(float(grp["soil_ph"].iloc[0]), 1)
+    else:
+        ph_val = 7.4
+
+    if "soil_organic_carbon" in grp:
+        soc_val = round(float(grp["soil_organic_carbon"].iloc[0]), 2)
+    else:
+        soc_val = 0.48
+
+    master_district_soil[(clean_name(st), clean_name(dt))] = {"ph": ph_val, "soc": soc_val}
 
 model_dir = "models/saved_models/"
 scaler = joblib.load(model_dir + "feature_scaler.pkl")
@@ -411,186 +320,6 @@ class FarmerRequest(BaseModel):
     land_area_acres: Optional[float] = 2.5
 
 
-def lookup_district_baseline(state_val, district_val):
-    pair = (clean_name(state_val), clean_name(district_val))
-    info = district_agri_index.get(pair)
-    if info is None:
-        info = district_agri_index.get(clean_name(district_val))
-    if info is None:
-        return {}
-    return info
-
-
-def get_or_create_district(cursor, state_val, district_val, info, raw_df):
-    cursor.execute(
-        "SELECT district_id FROM districts WHERE state_name = %s AND district_name = %s LIMIT 1",
-        (state_val, district_val),
-    )
-    existing = cursor.fetchone()
-    if existing:
-        return existing["district_id"]
-
-    lgd_raw = info.get("LGD_Code")
-    if lgd_raw is not None and pd.notna(lgd_raw):
-        lgd_code = int(lgd_raw)
-    else:
-        lgd_code = None
-
-    avg_temp = info.get("Temperature")
-    if not avg_temp:
-        avg_temp = float(raw_df["temperature"].iloc[0])
-
-    avg_rain = info.get("Rainfall")
-    if not avg_rain:
-        avg_rain = float(raw_df["rainfall"].iloc[0])
-
-    avg_hum = info.get("Humidity")
-    if not avg_hum:
-        avg_hum = float(raw_df["humidity"].iloc[0])
-
-    cursor.execute(
-        "INSERT INTO districts (state_name, district_name, lgd_code, avg_temperature, avg_rainfall, avg_humidity) "
-        "VALUES (%s, %s, %s, %s, %s, %s)",
-        (state_val, district_val, lgd_code, float(avg_temp), float(avg_rain), float(avg_hum)),
-    )
-    return cursor.lastrowid
-
-
-def get_or_create_crop(cursor, crop_val, stage_val):
-    cursor.execute(
-        "SELECT crop_id FROM crops WHERE crop_name = %s AND growth_stage = %s LIMIT 1",
-        (crop_val, stage_val),
-    )
-    existing = cursor.fetchone()
-    if existing:
-        return existing["crop_id"]
-
-    cursor.execute(
-        "INSERT INTO crops (crop_name, growth_stage) VALUES (%s, %s)",
-        (crop_val, stage_val),
-    )
-    return cursor.lastrowid
-
-
-def resolve_farmer_for_prediction(cursor, item, state_val, district_val, crop_val, soil_type):
-    if item.farmer_id is not None:
-        cursor.execute("SELECT farmer_id FROM farmers WHERE farmer_id = %s LIMIT 1", (item.farmer_id,))
-        row = cursor.fetchone()
-        if row:
-            return row["farmer_id"]
-        return None
-
-    if item.farmer_name and item.farmer_name.strip():
-        farmer_name = item.farmer_name.strip()
-        farmer_phone = (item.farmer_phone or "").strip()
-        farmer_village = (item.farmer_village or "").strip()
-        cursor.execute(
-            "SELECT farmer_id FROM farmers WHERE farmer_name = %s AND state_name = %s AND district_name = %s LIMIT 1",
-            (farmer_name, state_val, district_val),
-        )
-        row = cursor.fetchone()
-        if row:
-            return row["farmer_id"]
-
-        cursor.execute(
-            "INSERT INTO farmers (farmer_name, phone, village, state_name, district_name, primary_crop, soil_type) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (farmer_name, farmer_phone, farmer_village, state_val, district_val, crop_val, soil_type),
-        )
-        return cursor.lastrowid
-
-    return None
-
-
-def save_prediction_to_mysql(
-    item,
-    raw_df,
-    stress_code,
-    stress_label,
-    priority_index,
-    priority_category,
-    recommended_depth,
-    daily_deficit,
-    advisory,
-):
-    conn, err = get_db_connection()
-    if conn is None:
-        return None, None, False, err
-
-    cursor = conn.cursor(dictionary=True)
-    try:
-        state_val = (item.state or "Telangana").strip() or "Telangana"
-        district_val = (item.district or "Khammam").strip() or "Khammam"
-        crop_val = (item.crop_type or "Cotton").strip() or "Cotton"
-        stage_val = (item.growth_stage or "Reproductive").strip() or "Reproductive"
-
-        info = lookup_district_baseline(state_val, district_val)
-        soil_type = str(info.get("Soil_Type") or "Loamy")
-
-        district_id = get_or_create_district(cursor, state_val, district_val, info, raw_df)
-        crop_id = get_or_create_crop(cursor, crop_val, stage_val)
-
-        soil_moist = float(raw_df["effective_soil_wetness"].iloc[0])
-        soil_ph_val = float(raw_df["soil_ph"].iloc[0])
-        soil_soc_val = float(raw_df["soil_organic_carbon"].iloc[0])
-
-        cursor.execute(
-            "INSERT INTO soil_info (district_id, soil_type, soil_moisture, soil_ph, soil_organic_carbon) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (district_id, soil_type, soil_moist, soil_ph_val, soil_soc_val),
-        )
-        soil_id = cursor.lastrowid
-
-        saved_farmer_id = resolve_farmer_for_prediction(
-            cursor, item, state_val, district_val, crop_val, soil_type
-        )
-
-        temp_val = float(raw_df["temperature"].iloc[0])
-        hum_val = float(raw_df["humidity"].iloc[0])
-        rain_val = float(raw_df["rainfall"].iloc[0])
-
-        cursor.execute(
-            "INSERT INTO irrigation_predictions (farmer_id, district_id, crop_id, soil_id, temperature, "
-            "humidity, rainfall, soil_moisture, soil_ph, soil_organic_carbon, stress_level, stress_code, "
-            "priority_index, priority_category, recommended_depth, daily_deficit, advisory) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (
-                saved_farmer_id,
-                district_id,
-                crop_id,
-                soil_id,
-                temp_val,
-                hum_val,
-                rain_val,
-                soil_moist,
-                soil_ph_val,
-                soil_soc_val,
-                stress_label,
-                stress_code,
-                priority_index,
-                priority_category,
-                recommended_depth,
-                daily_deficit,
-                advisory,
-            ),
-        )
-        prediction_id = cursor.lastrowid
-
-        action_note = f"{stress_label} stress (Priority {priority_index}) for {crop_val} in {district_val}, {state_val}"
-        cursor.execute(
-            "INSERT INTO prediction_history (prediction_id, farmer_id, action_note) VALUES (%s, %s, %s)",
-            (prediction_id, saved_farmer_id, action_note),
-        )
-        conn.commit()
-        return prediction_id, saved_farmer_id, True, "Prediction saved to MySQL"
-    except Exception as exc:
-        conn.rollback()
-        return None, None, False, str(exc)
-    finally:
-        cursor.close()
-        conn.close()
-
-
 root_response = {
     "project": "Crop Stress and Irrigation Priority Decision Support System (KrishiJal)",
     "project_name": "KrishiJal Decision Support System",
@@ -670,9 +399,8 @@ def get_health():
 def predict(item: PredictRequest):
     raw_df = build_feature_row(item.model_dump())
     scaled_df = pd.DataFrame(scaler.transform(raw_df), columns=feature_cols)
-    clf_input = get_classifier_input(model_rf, raw_df, scaled_df)
 
-    stress_code = int(model_rf.predict(clf_input)[0])
+    stress_code = int(model_rf.predict(scaled_df)[0])
     raw_priority = float(model_reg.predict(scaled_df)[0])
     priority_index = round(float(np.clip(raw_priority, 0.0, 100.0)), 1)
 
@@ -682,34 +410,190 @@ def predict(item: PredictRequest):
 
     stress_probs = {}
     if hasattr(model_rf, "predict_proba"):
-        prob_array = model_rf.predict_proba(clf_input)[0]
+        prob_array = model_rf.predict_proba(scaled_df)[0]
         for idx, prob in enumerate(prob_array):
             label = stress_label_map.get(idx, str(idx))
             stress_probs[label] = round(float(prob), 4)
 
-    priority_category, recommended_depth, condition_summary, advisory = get_priority_details_for_predict(
-        priority_index
-    )
+    if priority_index >= 60.0:
+        priority_category = "Critical Priority"
+        recommended_depth = "45–55 mm"
+        condition_summary = "Severe moisture exhaustion, immediate intervention needed."
+        advisory = "CRITICAL: Severe moisture exhaustion. Immediate canal or tubewell release required."
+    elif priority_index >= 45.0:
+        priority_category = "High Priority"
+        recommended_depth = "35–45 mm"
+        condition_summary = "High stress, significant water deficit impacting crop growth."
+        advisory = "HIGH: Rapid soil moisture depletion observed. Schedule irrigation within 24–48 hours."
+    elif priority_index >= 30.0:
+        priority_category = "Medium Priority"
+        recommended_depth = "20–30 mm"
+        condition_summary = "Mild to moderate stress, early signs of water limitation."
+        advisory = "MODERATE: Soil moisture depleting. Plan irrigation cycle within 3–4 days."
+    else:
+        priority_category = "Low Priority"
+        recommended_depth = "Routine / Nil"
+        condition_summary = "Optimal conditions, crop is healthy."
+        advisory = "ADEQUATE: Moisture levels optimal. Continue standard crop monitoring."
+
     daily_deficit = max(0.0, round(etc_val - (rain_val + soil_val * etc_val), 2))
     stress_label = stress_label_map.get(stress_code, "Moderate")
 
-    if item.save_history is False:
-        pred_id = None
-        saved_farmer_id = None
-        db_saved = False
-        db_msg = "Read-only map intelligence lookup"
-    else:
-        pred_id, saved_farmer_id, db_saved, db_msg = save_prediction_to_mysql(
-            item,
-            raw_df,
-            stress_code,
-            stress_label,
-            priority_index,
-            priority_category,
-            recommended_depth,
-            daily_deficit,
-            advisory,
-        )
+    pred_id = None
+    saved_farmer_id = None
+    db_saved = False
+    db_msg = "Read-only map intelligence lookup"
+
+    if item.save_history is not False:
+        conn, err = get_db_connection()
+        if conn is None:
+            db_msg = err
+        else:
+            cursor = conn.cursor(dictionary=True)
+            try:
+                state_val = (item.state or "Telangana").strip() or "Telangana"
+                district_val = (item.district or "Khammam").strip() or "Khammam"
+                crop_val = (item.crop_type or "Cotton").strip() or "Cotton"
+                stage_val = (item.growth_stage or "Reproductive").strip() or "Reproductive"
+
+                pair = (clean_name(state_val), clean_name(district_val))
+                info = district_agri_index.get(pair)
+                if info is None:
+                    info = district_agri_index.get(clean_name(district_val))
+                if info is None:
+                    info = {}
+
+                soil_type = str(info.get("Soil_Type") or "Loamy")
+
+                cursor.execute(
+                    "SELECT district_id FROM districts WHERE state_name = %s AND district_name = %s LIMIT 1",
+                    (state_val, district_val),
+                )
+                dist_row = cursor.fetchone()
+                if dist_row:
+                    district_id = dist_row["district_id"]
+                else:
+                    lgd_raw = info.get("LGD_Code")
+                    if lgd_raw is not None and pd.notna(lgd_raw):
+                        lgd_code = int(lgd_raw)
+                    else:
+                        lgd_code = None
+
+                    avg_temp = info.get("Temperature")
+                    if not avg_temp:
+                        avg_temp = float(raw_df["temperature"].iloc[0])
+
+                    avg_rain = info.get("Rainfall")
+                    if not avg_rain:
+                        avg_rain = float(raw_df["rainfall"].iloc[0])
+
+                    avg_hum = info.get("Humidity")
+                    if not avg_hum:
+                        avg_hum = float(raw_df["humidity"].iloc[0])
+
+                    cursor.execute(
+                        "INSERT INTO districts (state_name, district_name, lgd_code, avg_temperature, avg_rainfall, avg_humidity) "
+                        "VALUES (%s, %s, %s, %s, %s, %s)",
+                        (state_val, district_val, lgd_code, float(avg_temp), float(avg_rain), float(avg_hum)),
+                    )
+                    district_id = cursor.lastrowid
+
+                cursor.execute(
+                    "SELECT crop_id FROM crops WHERE crop_name = %s AND growth_stage = %s LIMIT 1",
+                    (crop_val, stage_val),
+                )
+                crop_row = cursor.fetchone()
+                if crop_row:
+                    crop_id = crop_row["crop_id"]
+                else:
+                    cursor.execute(
+                        "INSERT INTO crops (crop_name, growth_stage) VALUES (%s, %s)",
+                        (crop_val, stage_val),
+                    )
+                    crop_id = cursor.lastrowid
+
+                soil_moist = float(raw_df["effective_soil_wetness"].iloc[0])
+                soil_ph_val = float(raw_df["soil_ph"].iloc[0])
+                soil_soc_val = float(raw_df["soil_organic_carbon"].iloc[0])
+
+                cursor.execute(
+                    "INSERT INTO soil_info (district_id, soil_type, soil_moisture, soil_ph, soil_organic_carbon) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (district_id, soil_type, soil_moist, soil_ph_val, soil_soc_val),
+                )
+                soil_id = cursor.lastrowid
+
+                if item.farmer_id is not None:
+                    cursor.execute("SELECT farmer_id FROM farmers WHERE farmer_id = %s LIMIT 1", (item.farmer_id,))
+                    f_row = cursor.fetchone()
+                    if f_row:
+                        saved_farmer_id = f_row["farmer_id"]
+                elif item.farmer_name and item.farmer_name.strip():
+                    f_name = item.farmer_name.strip()
+                    f_phone = (item.farmer_phone or "").strip()
+                    f_village = (item.farmer_village or "").strip()
+                    cursor.execute(
+                        "SELECT farmer_id FROM farmers WHERE farmer_name = %s AND state_name = %s AND district_name = %s LIMIT 1",
+                        (f_name, state_val, district_val),
+                    )
+                    f_row = cursor.fetchone()
+                    if f_row:
+                        saved_farmer_id = f_row["farmer_id"]
+                    else:
+                        cursor.execute(
+                            "INSERT INTO farmers (farmer_name, phone, village, state_name, district_name, primary_crop, soil_type) "
+                            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                            (f_name, f_phone, f_village, state_val, district_val, crop_val, soil_type),
+                        )
+                        saved_farmer_id = cursor.lastrowid
+
+                temp_val = float(raw_df["temperature"].iloc[0])
+                hum_val = float(raw_df["humidity"].iloc[0])
+
+                cursor.execute(
+                    "INSERT INTO irrigation_predictions (farmer_id, district_id, crop_id, soil_id, temperature, "
+                    "humidity, rainfall, soil_moisture, soil_ph, soil_organic_carbon, stress_level, stress_code, "
+                    "priority_index, priority_category, recommended_depth, daily_deficit, advisory) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (
+                        saved_farmer_id,
+                        district_id,
+                        crop_id,
+                        soil_id,
+                        temp_val,
+                        hum_val,
+                        rain_val,
+                        soil_moist,
+                        soil_ph_val,
+                        soil_soc_val,
+                        stress_label,
+                        stress_code,
+                        priority_index,
+                        priority_category,
+                        recommended_depth,
+                        daily_deficit,
+                        advisory,
+                    ),
+                )
+                pred_id = cursor.lastrowid
+
+                action_note = f"{stress_label} stress (Priority {priority_index}) for {crop_val} in {district_val}, {state_val}"
+                cursor.execute(
+                    "INSERT INTO prediction_history (prediction_id, farmer_id, action_note) VALUES (%s, %s, %s)",
+                    (pred_id, saved_farmer_id, action_note),
+                )
+                conn.commit()
+                db_saved = True
+                db_msg = "Prediction saved to MySQL"
+            except Exception as exc:
+                conn.rollback()
+                pred_id = None
+                saved_farmer_id = None
+                db_saved = False
+                db_msg = str(exc)
+            finally:
+                cursor.close()
+                conn.close()
 
     input_features_out = {}
     for col in feature_cols:
@@ -750,29 +634,26 @@ def predict(item: PredictRequest):
     }
 
 
-def select_classifier_and_tag(selected_model):
-    choice = selected_model or ""
-    if "Tree" in choice:
-        return model_dt, "Decision Tree Classifier"
-    if "Logistic" in choice:
-        return model_logreg, "Logistic Regression"
-    if "KNN" in choice:
-        return model_knn, "K-Nearest Neighbors"
-    return model_rf, "Random Forest Classifier (.pkl)"
-
-
 @app.post("/api/predict/crop-stress")
 def predict_crop_stress(item: CropStressSimRequest):
     raw_df = build_feature_row(item.model_dump())
     scaled_df = pd.DataFrame(scaler.transform(raw_df), columns=feature_cols)
 
-    chosen_clf, model_tag = select_classifier_and_tag(item.selected_model)
-    if chosen_clf is model_rf:
-        clf_input = get_classifier_input(model_rf, raw_df, scaled_df)
+    choice = item.selected_model or ""
+    if "Tree" in choice:
+        chosen_clf = model_dt
+        model_tag = "Decision Tree Classifier"
+    elif "Logistic" in choice:
+        chosen_clf = model_logreg
+        model_tag = "Logistic Regression"
+    elif "KNN" in choice:
+        chosen_clf = model_knn
+        model_tag = "K-Nearest Neighbors"
     else:
-        clf_input = scaled_df
+        chosen_clf = model_rf
+        model_tag = "Random Forest Classifier (.pkl)"
 
-    stress_code = int(chosen_clf.predict(clf_input)[0])
+    stress_code = int(chosen_clf.predict(scaled_df)[0])
     raw_priority = float(model_reg.predict(scaled_df)[0])
     raw_deficit = float(model_poly_deficit.predict(scaled_df)[0])
     priority_index = round(float(np.clip(raw_priority, 0.0, 100.0)), 1)
@@ -815,7 +696,22 @@ def predict_irrigation_priority(item: IrrigationPriorityRequest):
     raw_val = float(model_reg.predict(scaled_df)[0])
     priority_index = round(float(np.clip(raw_val, 0.0, 100.0)), 1)
 
-    priority_tag, depth, advisory = get_priority_details_for_schedule(priority_index)
+    if priority_index >= 60.0:
+        priority_tag = "Critical Priority"
+        depth = "45–55 mm"
+        advisory = "CRITICAL: Severe moisture exhaustion. Immediate canal or tubewell release required."
+    elif priority_index >= 45.0:
+        priority_tag = "High Priority"
+        depth = "35–45 mm"
+        advisory = "HIGH: Rapid soil moisture depletion observed. Schedule irrigation within 24–48 hours."
+    elif priority_index >= 30.0:
+        priority_tag = "Medium Priority"
+        depth = "20–30 mm"
+        advisory = "MODERATE: Soil wetness is depleting. Schedule irrigation in 48-72 hours."
+    else:
+        priority_tag = "Low Priority"
+        depth = "Routine / Nil"
+        advisory = "ADEQUATE: Moisture levels optimal. Continue standard monitoring."
 
     return {
         "irrigation_priority_index": priority_index,
@@ -851,95 +747,113 @@ def get_dataset_info():
     return dataset_payload
 
 
-def read_group_value(grp, col, cast_fn, fallback):
-    if col in grp:
-        return cast_fn(grp[col].iloc[0])
-    return fallback
+districts_summary = []
+for d_name, grp in df_master.groupby("district"):
+    if "cluster_id" in grp:
+        c_id = int(grp["cluster_id"].mode()[0])
+    else:
+        c_id = 0
+    c_info = cluster_profiles_info.get(c_id, {"name": "General Agricultural Zone", "description": ""})
+    mean_ipi = round(float(grp["irrigation_priority_index"].mean()), 1)
 
+    if mean_ipi >= 50.0:
+        priority_cat = "High Priority"
+    elif mean_ipi >= 35.0:
+        priority_cat = "Medium Priority"
+    else:
+        priority_cat = "Low Priority"
 
-def read_row_value(row, col, cast_fn, fallback):
-    if pd.notna(row[col]):
-        return cast_fn(row[col])
-    return fallback
+    if mean_ipi >= 60.0:
+        stress_lbl = "Severe"
+    elif mean_ipi >= 45.0:
+        stress_lbl = "High"
+    elif mean_ipi >= 30.0:
+        stress_lbl = "Moderate"
+    else:
+        stress_lbl = "Low"
 
+    if "latitude" in grp:
+        lat_val = round(float(grp["latitude"].iloc[0]), 4)
+    else:
+        lat_val = 20.0
 
-def build_districts_summary(master_df):
-    summary = []
-    for d_name, grp in master_df.groupby("district"):
-        if "cluster_id" in grp:
-            c_id = int(grp["cluster_id"].mode()[0])
-        else:
-            c_id = 0
-        c_info = cluster_profiles_info.get(c_id, {"name": "General Agricultural Zone", "description": ""})
-        mean_ipi = round(float(grp["irrigation_priority_index"].mean()), 1)
+    if "longitude" in grp:
+        lon_val = round(float(grp["longitude"].iloc[0]), 4)
+    else:
+        lon_val = 78.0
 
-        if mean_ipi >= 50.0:
-            priority_cat = "High Priority"
-        elif mean_ipi >= 35.0:
-            priority_cat = "Medium Priority"
-        else:
-            priority_cat = "Low Priority"
+    if "state_lgd_code" in grp:
+        st_lgd = int(grp["state_lgd_code"].iloc[0])
+    else:
+        st_lgd = 0
 
-        if mean_ipi >= 60.0:
-            stress_lbl = "Severe"
-        elif mean_ipi >= 45.0:
-            stress_lbl = "High"
-        elif mean_ipi >= 30.0:
-            stress_lbl = "Moderate"
-        else:
-            stress_lbl = "Low"
+    if "district_lgd_code" in grp:
+        dt_lgd = int(grp["district_lgd_code"].iloc[0])
+    else:
+        dt_lgd = 0
 
-        lat_val = round(read_group_value(grp, "latitude", float, 20.0), 4)
-        lon_val = round(read_group_value(grp, "longitude", float, 78.0), 4)
-        st_lgd = read_group_value(grp, "state_lgd_code", int, 0)
-        dt_lgd = read_group_value(grp, "district_lgd_code", int, 0)
-        n_status = read_group_value(grp, "nitrogen_status", str, "Optimal (Medium N)")
-        ph_char = read_group_value(grp, "soil_ph_character", str, "Neutral / Balanced")
-        sh_index = round(read_group_value(grp, "soil_health_index", float, 50.0), 1)
-        n_low = round(read_group_value(grp, "shc_macro_nitrogen_low_share_2024_25", float, 0.0), 3)
-        ph_neut = round(read_group_value(grp, "shc_macro_soil_ph_neutral_share_2024_25", float, 1.0), 3)
+    if "nitrogen_status" in grp:
+        n_status = str(grp["nitrogen_status"].iloc[0])
+    else:
+        n_status = "Optimal (Medium N)"
 
-        summary.append(
-            {
-                "district": d_name,
-                "state": grp["state"].iloc[0],
-                "latitude": lat_val,
-                "longitude": lon_val,
-                "crop_type": grp["crop_type"].iloc[0],
-                "growth_stage": grp["growth_stage"].iloc[0],
-                "soil_type": grp["soil_type"].iloc[0],
-                "soil_ph": round(float(grp["soil_ph"].iloc[0]), 1),
-                "soil_organic_carbon": round(float(grp["soil_organic_carbon"].iloc[0]), 2),
-                "temperature": round(float(grp["temperature"].mean()), 1),
-                "temp_max": round(float(grp["temp_max"].mean()), 1),
-                "temp_min": round(float(grp["temp_min"].mean()), 1),
-                "rainfall": round(float(grp["rainfall"].mean()), 1),
-                "humidity": round(float(grp["humidity"].mean()), 1),
-                "effective_soil_wetness": round(float(grp["effective_soil_wetness"].mean()), 2),
-                "solar_radiation": round(float(grp["solar_radiation"].mean()), 1),
-                "cwsi": round(float(grp["cwsi"].mean()), 3),
-                "water_deficit": round(float(grp["water_deficit"].mean()), 2),
-                "et0": round(float(grp["et0"].mean()), 2),
-                "etc": round(float(grp["etc"].mean()), 2),
-                "ndvi": round(float(grp["ndvi"].mean()), 3),
-                "irrigation_priority_index": mean_ipi,
-                "priority_category": priority_cat,
-                "stress_level": stress_lbl,
-                "cluster_id": c_id,
-                "cluster_name": c_info["name"],
-                "state_lgd_code": st_lgd,
-                "district_lgd_code": dt_lgd,
-                "nitrogen_status": n_status,
-                "soil_ph_character": ph_char,
-                "soil_health_index": sh_index,
-                "soil_nitrogen_low_share": n_low,
-                "soil_ph_neutral_share": ph_neut,
-            }
-        )
-    return summary
+    if "soil_ph_character" in grp:
+        ph_char = str(grp["soil_ph_character"].iloc[0])
+    else:
+        ph_char = "Neutral / Balanced"
 
+    if "soil_health_index" in grp:
+        sh_index = round(float(grp["soil_health_index"].iloc[0]), 1)
+    else:
+        sh_index = 50.0
 
-districts_summary = build_districts_summary(df_master)
+    if "shc_macro_nitrogen_low_share_2024_25" in grp:
+        n_low = round(float(grp["shc_macro_nitrogen_low_share_2024_25"].iloc[0]), 3)
+    else:
+        n_low = 0.0
+
+    if "shc_macro_soil_ph_neutral_share_2024_25" in grp:
+        ph_neut = round(float(grp["shc_macro_soil_ph_neutral_share_2024_25"].iloc[0]), 3)
+    else:
+        ph_neut = 1.0
+
+    districts_summary.append(
+        {
+            "district": d_name,
+            "state": grp["state"].iloc[0],
+            "latitude": lat_val,
+            "longitude": lon_val,
+            "crop_type": grp["crop_type"].iloc[0],
+            "growth_stage": grp["growth_stage"].iloc[0],
+            "soil_type": grp["soil_type"].iloc[0],
+            "soil_ph": round(float(grp["soil_ph"].iloc[0]), 1),
+            "soil_organic_carbon": round(float(grp["soil_organic_carbon"].iloc[0]), 2),
+            "temperature": round(float(grp["temperature"].mean()), 1),
+            "temp_max": round(float(grp["temp_max"].mean()), 1),
+            "temp_min": round(float(grp["temp_min"].mean()), 1),
+            "rainfall": round(float(grp["rainfall"].mean()), 1),
+            "humidity": round(float(grp["humidity"].mean()), 1),
+            "effective_soil_wetness": round(float(grp["effective_soil_wetness"].mean()), 2),
+            "solar_radiation": round(float(grp["solar_radiation"].mean()), 1),
+            "cwsi": round(float(grp["cwsi"].mean()), 3),
+            "water_deficit": round(float(grp["water_deficit"].mean()), 2),
+            "et0": round(float(grp["et0"].mean()), 2),
+            "etc": round(float(grp["etc"].mean()), 2),
+            "ndvi": round(float(grp["ndvi"].mean()), 3),
+            "irrigation_priority_index": mean_ipi,
+            "priority_category": priority_cat,
+            "stress_level": stress_lbl,
+            "cluster_id": c_id,
+            "cluster_name": c_info["name"],
+            "state_lgd_code": st_lgd,
+            "district_lgd_code": dt_lgd,
+            "nitrogen_status": n_status,
+            "soil_ph_character": ph_char,
+            "soil_health_index": sh_index,
+            "soil_nitrogen_low_share": n_low,
+            "soil_ph_neutral_share": ph_neut,
+        }
+    )
 
 
 @app.get("/api/districts")
@@ -947,33 +861,32 @@ def get_districts():
     return {"total_districts": len(districts_summary), "districts": districts_summary}
 
 
-def find_target_district_row(district, state):
-    c_dt = clean_name(district)
-    if state:
-        c_st = clean_name(state)
-        exact = district_agri_index.get((c_st, c_dt))
-        if exact is not None:
-            return exact
-        for key, val in district_agri_index.items():
-            if isinstance(key, tuple):
-                st_k = key[0]
-                dt_k = key[1]
-                if (c_st in st_k or st_k in c_st) and (c_dt in dt_k or dt_k in c_dt):
-                    return val
-
-    direct = district_agri_index.get(c_dt)
-    if direct is not None:
-        return direct
-
-    for key, val in district_agri_index.items():
-        if isinstance(key, str) and (c_dt in key or key in c_dt):
-            return val
-    return None
-
-
 @app.get("/api/district-profile")
 def get_district_profile(district: str, state: str = None):
-    target_row = find_target_district_row(district, state)
+    c_dt = clean_name(district)
+    target_row = None
+
+    if state:
+        c_st = clean_name(state)
+        target_row = district_agri_index.get((c_st, c_dt))
+        if target_row is None:
+            for key, val in district_agri_index.items():
+                if isinstance(key, tuple):
+                    st_k = key[0]
+                    dt_k = key[1]
+                    if (c_st in st_k or st_k in c_st) and (c_dt in dt_k or dt_k in c_dt):
+                        target_row = val
+                        break
+
+    if target_row is None:
+        target_row = district_agri_index.get(c_dt)
+
+    if target_row is None:
+        for key, val in district_agri_index.items():
+            if isinstance(key, str) and (c_dt in key or key in c_dt):
+                target_row = val
+                break
+
     if target_row is None:
         return {
             "status": "not_found",
@@ -982,15 +895,41 @@ def get_district_profile(district: str, state: str = None):
             "state": state,
         }
 
-    rain = read_row_value(target_row, "Rainfall", float, 0.0)
-    temp = read_row_value(target_row, "Temperature", float, 30.0)
-    hum = read_row_value(target_row, "Humidity", float, 50.0)
-    soil_m = read_row_value(target_row, "Soil_Moisture", float, 0.38)
-    irrig_cov = read_row_value(target_row, "Irrigation_Coverage", float, 45.0)
-    crop = read_row_value(target_row, "Crop", str, "Rice")
-    area = read_row_value(target_row, "Crop_Area", int, None)
-    prod = read_row_value(target_row, "Crop_Production", int, None)
-    yield_val = read_row_value(target_row, "Crop_Yield", float, None)
+    rain = 0.0
+    if pd.notna(target_row["Rainfall"]):
+        rain = float(target_row["Rainfall"])
+
+    temp = 30.0
+    if pd.notna(target_row["Temperature"]):
+        temp = float(target_row["Temperature"])
+
+    hum = 50.0
+    if pd.notna(target_row["Humidity"]):
+        hum = float(target_row["Humidity"])
+
+    soil_m = 0.38
+    if pd.notna(target_row["Soil_Moisture"]):
+        soil_m = float(target_row["Soil_Moisture"])
+
+    irrig_cov = 45.0
+    if pd.notna(target_row["Irrigation_Coverage"]):
+        irrig_cov = float(target_row["Irrigation_Coverage"])
+
+    crop = "Rice"
+    if pd.notna(target_row["Crop"]):
+        crop = str(target_row["Crop"])
+
+    area = None
+    if pd.notna(target_row["Crop_Area"]):
+        area = int(target_row["Crop_Area"])
+
+    prod = None
+    if pd.notna(target_row["Crop_Production"]):
+        prod = int(target_row["Crop_Production"])
+
+    yield_val = None
+    if pd.notna(target_row["Crop_Yield"]):
+        yield_val = float(target_row["Crop_Yield"])
 
     s_ph = 7.4
     s_soc = 0.48
@@ -1096,133 +1035,128 @@ def get_priority_sort_key(row):
     return row["irrigation_priority_index"]
 
 
-def build_all_india_priority_and_features():
-    with open("frontend/data/india_districts_simplified.geojson", "r") as geo_file:
-        geo_districts_data = json.load(geo_file)
-    with open("frontend/data/portal_data.json", "r") as portal_file:
-        portal_districts_data = json.load(portal_file)
+with open("frontend/data/india_districts_simplified.geojson", "r") as geo_file:
+    geo_districts_data = json.load(geo_file)
+with open("frontend/data/portal_data.json", "r") as portal_file:
+    portal_districts_data = json.load(portal_file)
 
-    rows = []
-    meta = []
+rows_732 = []
+district_732_meta = []
 
-    for feature in geo_districts_data["features"]:
-        st = feature["properties"]["state"]
-        dt = feature["properties"]["district"]
-        info = portal_districts_data.get(st + "|" + dt, {})
+for feature in geo_districts_data["features"]:
+    st = feature["properties"]["state"]
+    dt = feature["properties"]["district"]
+    info = portal_districts_data.get(st + "|" + dt, {})
 
-        temp = float(info.get("temperature") or 28.0)
-        tmax = temp + 5.5
-        tmin = temp - 5.5
-        rain = float(info.get("rainfall") or 5.0)
-        hum = float(info.get("humidity") or 60.0)
-        soil = float(info.get("soil_wetness") or 0.45)
-        solar = round(0.16 * np.sqrt(max(tmax - tmin, 1.0)) * 28.0, 1)
-        sph = 7.4
-        soc = 0.48
-        et0 = round(0.0023 * (temp + 17.8) * np.sqrt(max(tmax - tmin, 1.0)) * 14.5, 2)
-        etc = round(et0 * 1.10, 2)
-        ndvi = round(float(np.clip(0.55 + (soil * 0.20), 0.15, 0.88)), 3)
-        crop_name = info.get("crop") or "Cotton"
-        crop_code = int(crop_map.get(crop_name, 0))
-        stage_code = int(stage_map.get("Reproductive", 1))
+    temp = float(info.get("temperature") or 28.0)
+    tmax = temp + 5.5
+    tmin = temp - 5.5
+    rain = float(info.get("rainfall") or 5.0)
+    hum = float(info.get("humidity") or 60.0)
+    soil = float(info.get("soil_wetness") or 0.45)
+    solar = round(0.16 * np.sqrt(max(tmax - tmin, 1.0)) * 28.0, 1)
+    sph = 7.4
+    soc = 0.48
+    et0 = round(0.0023 * (temp + 17.8) * np.sqrt(max(tmax - tmin, 1.0)) * 14.5, 2)
+    etc = round(et0 * 1.10, 2)
+    ndvi = round(float(np.clip(0.55 + (soil * 0.20), 0.15, 0.88)), 3)
+    crop_name = info.get("crop") or "Cotton"
+    crop_code = int(crop_map.get(crop_name, 0))
+    stage_code = int(stage_map.get("Reproductive", 1))
 
-        rows.append([temp, tmax, tmin, rain, hum, soil, solar, sph, soc, ndvi, et0, etc, crop_code, stage_code])
-        meta.append(
-            {
-                "state": st,
-                "district": dt,
-                "crop": crop_name,
-                "soil_type": info.get("soil_type") or "Alluvial",
-                "temperature": temp,
-                "rainfall": rain,
-                "humidity": hum,
-                "effective_soil_wetness": soil,
-                "solar_radiation": solar,
-                "soil_ph": sph,
-                "soil_organic_carbon": soc,
-                "ndvi": ndvi,
-                "et0": et0,
-                "etc": etc,
-            }
-        )
+    rows_732.append([temp, tmax, tmin, rain, hum, soil, solar, sph, soc, ndvi, et0, etc, crop_code, stage_code])
+    district_732_meta.append(
+        {
+            "state": st,
+            "district": dt,
+            "crop": crop_name,
+            "soil_type": info.get("soil_type") or "Alluvial",
+            "temperature": temp,
+            "rainfall": rain,
+            "humidity": hum,
+            "effective_soil_wetness": soil,
+            "solar_radiation": solar,
+            "soil_ph": sph,
+            "soil_organic_carbon": soc,
+            "ndvi": ndvi,
+            "et0": et0,
+            "etc": etc,
+        }
+    )
 
-    df_732 = pd.DataFrame(rows, columns=feature_cols)
-    df_732_scaled = pd.DataFrame(scaler.transform(df_732), columns=feature_cols)
-    preds_priority = model_reg.predict(df_732_scaled)
-    preds_stress = model_rf.predict(get_classifier_input(model_rf, df_732, df_732_scaled))
+X_732_df = pd.DataFrame(rows_732, columns=feature_cols)
+df_732_scaled = pd.DataFrame(scaler.transform(X_732_df), columns=feature_cols)
+preds_732_priority = model_reg.predict(df_732_scaled)
+preds_732_stress = model_rf.predict(df_732_scaled)
 
-    ranked = []
-    for i in range(len(meta)):
-        m = meta[i]
-        raw_ipi = float(preds_priority[i])
-        ipi = round(float(np.clip(raw_ipi, 0.0, 100.0)), 1)
-        stress_code = int(preds_stress[i])
-        stress_tag = stress_label_map.get(stress_code, "Moderate")
-        deficit = max(0.0, round(m["etc"] - (m["rainfall"] + m["effective_soil_wetness"] * m["etc"]), 2))
+ranked_districts = []
+for i in range(len(district_732_meta)):
+    m = district_732_meta[i]
+    raw_ipi = float(preds_732_priority[i])
+    ipi = round(float(np.clip(raw_ipi, 0.0, 100.0)), 1)
+    stress_code = int(preds_732_stress[i])
+    stress_tag = stress_label_map.get(stress_code, "Moderate")
+    deficit = max(0.0, round(m["etc"] - (m["rainfall"] + m["effective_soil_wetness"] * m["etc"]), 2))
 
-        if ipi >= 50.0:
-            cat = "High Priority"
-            depth = "40–50 mm"
-        elif ipi >= 35.0:
-            cat = "Medium Priority"
-            depth = "25–35 mm"
-        else:
-            cat = "Low Priority"
-            depth = "Routine / Nil"
-
-        ranked.append(
-            {
-                "district": m["district"],
-                "state": m["state"],
-                "crop_type": m["crop"],
-                "soil_type": m["soil_type"],
-                "irrigation_priority_index": ipi,
-                "priority_category": cat,
-                "recommended_irrigation_depth": depth,
-                "crop_water_stress": stress_tag,
-                "soil_moisture_level": round(m["effective_soil_wetness"], 2),
-                "daily_rainfall_mm": round(m["rainfall"], 1),
-                "daily_water_deficit_mm": round(deficit, 1),
-            }
-        )
-
-    ranked.sort(key=get_priority_sort_key, reverse=True)
-
-    high_count = 0
-    medium_count = 0
-    low_count = 0
-    total_ipi = 0.0
-
-    for rank_idx, row in enumerate(ranked, 1):
-        row["rank"] = rank_idx
-        total_ipi += row["irrigation_priority_index"]
-        if row["priority_category"] == "High Priority":
-            high_count += 1
-        elif row["priority_category"] == "Medium Priority":
-            medium_count += 1
-        else:
-            low_count += 1
-
-    if len(ranked) > 0:
-        avg_ipi = round(total_ipi / len(ranked), 1)
+    if ipi >= 50.0:
+        cat = "High Priority"
+        depth = "40–50 mm"
+    elif ipi >= 35.0:
+        cat = "Medium Priority"
+        depth = "25–35 mm"
     else:
-        avg_ipi = 0.0
+        cat = "Low Priority"
+        depth = "Routine / Nil"
 
-    response = {
-        "title": "All-India Irrigation Priority Ranking (732 Districts, 36 States & UTs)",
-        "total_districts": len(ranked),
-        "priority_summary": {
-            "high": high_count,
-            "medium": medium_count,
-            "low": low_count,
-            "average_priority_index": avg_ipi,
-        },
-        "ranked_districts": ranked,
-    }
-    return df_732, meta, preds_priority, response
+    ranked_districts.append(
+        {
+            "district": m["district"],
+            "state": m["state"],
+            "crop_type": m["crop"],
+            "soil_type": m["soil_type"],
+            "irrigation_priority_index": ipi,
+            "priority_category": cat,
+            "recommended_irrigation_depth": depth,
+            "crop_water_stress": stress_tag,
+            "soil_moisture_level": round(m["effective_soil_wetness"], 2),
+            "daily_rainfall_mm": round(m["rainfall"], 1),
+            "daily_water_deficit_mm": round(deficit, 1),
+        }
+    )
 
+ranked_districts.sort(key=get_priority_sort_key, reverse=True)
 
-X_732_df, district_732_meta, preds_732_priority, priority_response = build_all_india_priority_and_features()
+high_count = 0
+medium_count = 0
+low_count = 0
+total_ipi = 0.0
+
+for rank_idx, row in enumerate(ranked_districts, 1):
+    row["rank"] = rank_idx
+    total_ipi += row["irrigation_priority_index"]
+    if row["priority_category"] == "High Priority":
+        high_count += 1
+    elif row["priority_category"] == "Medium Priority":
+        medium_count += 1
+    else:
+        low_count += 1
+
+if len(ranked_districts) > 0:
+    avg_ipi = round(total_ipi / len(ranked_districts), 1)
+else:
+    avg_ipi = 0.0
+
+priority_response = {
+    "title": "All-India Irrigation Priority Ranking (732 Districts, 36 States & UTs)",
+    "total_districts": len(ranked_districts),
+    "priority_summary": {
+        "high": high_count,
+        "medium": medium_count,
+        "low": low_count,
+        "average_priority_index": avg_ipi,
+    },
+    "ranked_districts": ranked_districts,
+}
 
 
 @app.get("/api/irrigation/priority")
@@ -1257,102 +1191,97 @@ zone_profiles = {
     },
 }
 
+clustering_features = [
+    "temperature",
+    "rainfall",
+    "humidity",
+    "effective_soil_wetness",
+    "solar_radiation",
+    "soil_ph",
+    "soil_organic_carbon",
+    "ndvi",
+    "et0",
+    "etc",
+]
+cluster_scaler = StandardScaler()
+x_clusters_scaled = cluster_scaler.fit_transform(X_732_df[clustering_features])
 
-def build_clusters_response(df_732, meta, preds_priority):
-    clustering_features = [
-        "temperature",
-        "rainfall",
-        "humidity",
-        "effective_soil_wetness",
-        "solar_radiation",
-        "soil_ph",
-        "soil_organic_carbon",
-        "ndvi",
-        "et0",
-        "etc",
-    ]
-    cluster_scaler = StandardScaler()
-    x_scaled = cluster_scaler.fit_transform(df_732[clustering_features])
+kmeans_model = KMeans(n_clusters=4, random_state=42, n_init=10)
+cluster_ids = kmeans_model.fit_predict(x_clusters_scaled)
 
-    kmeans_model = KMeans(n_clusters=4, random_state=42, n_init=10)
-    cluster_ids = kmeans_model.fit_predict(x_scaled)
+pca_model = PCA(n_components=2, random_state=42)
+pca_coords = pca_model.fit_transform(x_clusters_scaled)
 
-    pca_model = PCA(n_components=2, random_state=42)
-    coords = pca_model.fit_transform(x_scaled)
-
-    cluster_list = []
-    for i in range(len(meta)):
-        m = meta[i]
-        cid = int(cluster_ids[i])
-        zone = zone_profiles.get(cid, {})
-        cluster_list.append(
-            {
-                "district": m["district"],
-                "state": m["state"],
-                "crop": m["crop"],
-                "cluster_id": cid,
-                "cluster_name": zone.get("name", "Zone " + str(cid)),
-                "cluster_description": zone.get("description", ""),
-                "pca_x": round(float(coords[i, 0]), 2),
-                "pca_y": round(float(coords[i, 1]), 2),
-                "mean_temperature": round(m["temperature"], 1),
-                "mean_rainfall": round(m["rainfall"], 1),
-                "mean_soil_moisture": round(m["effective_soil_wetness"], 2),
-                "mean_priority_index": round(float(preds_priority[i]), 1),
-            }
-        )
-
-    clusters_summary_data = {}
-    for cid in range(4):
-        zone = zone_profiles[cid]
-        temps = []
-        rains = []
-        soils = []
-        ipis = []
-        for entry in cluster_list:
-            if entry["cluster_id"] == cid:
-                temps.append(entry["mean_temperature"])
-                rains.append(entry["mean_rainfall"])
-                soils.append(entry["mean_soil_moisture"])
-                ipis.append(entry["mean_priority_index"])
-
-        count = len(temps)
-        if count > 0:
-            mean_temp = round(float(np.mean(temps)), 1)
-            mean_rain = round(float(np.mean(rains)), 1)
-            mean_soil = round(float(np.mean(soils)), 2)
-            mean_ipi = round(float(np.mean(ipis)), 1)
-        else:
-            mean_temp = 0.0
-            mean_rain = 0.0
-            mean_soil = 0.0
-            mean_ipi = 0.0
-
-        clusters_summary_data[cid] = {
-            "name": zone["name"],
-            "description": zone["description"],
-            "recommended_strategy": zone["recommended_strategy"],
-            "color": zone["color"],
-            "district_count": count,
-            "mean_temperature": mean_temp,
-            "mean_rainfall": mean_rain,
-            "mean_soil_moisture": mean_soil,
-            "mean_priority_index": mean_ipi,
+cluster_list = []
+for i in range(len(district_732_meta)):
+    m = district_732_meta[i]
+    cid = int(cluster_ids[i])
+    zone = zone_profiles.get(cid, {})
+    cluster_list.append(
+        {
+            "district": m["district"],
+            "state": m["state"],
+            "crop": m["crop"],
+            "cluster_id": cid,
+            "cluster_name": zone.get("name", "Zone " + str(cid)),
+            "cluster_description": zone.get("description", ""),
+            "pca_x": round(float(pca_coords[i, 0]), 2),
+            "pca_y": round(float(pca_coords[i, 1]), 2),
+            "mean_temperature": round(m["temperature"], 1),
+            "mean_rainfall": round(m["rainfall"], 1),
+            "mean_soil_moisture": round(m["effective_soil_wetness"], 2),
+            "mean_priority_index": round(float(preds_732_priority[i]), 1),
         }
+    )
 
-    return {
-        "total_districts": len(cluster_list),
-        "clusters_summary": clusters_summary_data,
-        "pca_variance": {
-            "pc1": round(float(pca_model.explained_variance_ratio_[0]), 4),
-            "pc2": round(float(pca_model.explained_variance_ratio_[1]), 4),
-            "total": round(float(np.sum(pca_model.explained_variance_ratio_)), 4),
-        },
-        "districts_clustered": cluster_list,
+clusters_summary_data = {}
+for cid in range(4):
+    zone = zone_profiles[cid]
+    temps = []
+    rains = []
+    soils = []
+    ipis = []
+    for entry in cluster_list:
+        if entry["cluster_id"] == cid:
+            temps.append(entry["mean_temperature"])
+            rains.append(entry["mean_rainfall"])
+            soils.append(entry["mean_soil_moisture"])
+            ipis.append(entry["mean_priority_index"])
+
+    count = len(temps)
+    if count > 0:
+        mean_temp = round(float(np.mean(temps)), 1)
+        mean_rain = round(float(np.mean(rains)), 1)
+        mean_soil = round(float(np.mean(soils)), 2)
+        mean_ipi = round(float(np.mean(ipis)), 1)
+    else:
+        mean_temp = 0.0
+        mean_rain = 0.0
+        mean_soil = 0.0
+        mean_ipi = 0.0
+
+    clusters_summary_data[cid] = {
+        "name": zone["name"],
+        "description": zone["description"],
+        "recommended_strategy": zone["recommended_strategy"],
+        "color": zone["color"],
+        "district_count": count,
+        "mean_temperature": mean_temp,
+        "mean_rainfall": mean_rain,
+        "mean_soil_moisture": mean_soil,
+        "mean_priority_index": mean_ipi,
     }
 
-
-clusters_response = build_clusters_response(X_732_df, district_732_meta, preds_732_priority)
+clusters_response = {
+    "total_districts": len(cluster_list),
+    "clusters_summary": clusters_summary_data,
+    "pca_variance": {
+        "pc1": round(float(pca_model.explained_variance_ratio_[0]), 4),
+        "pc2": round(float(pca_model.explained_variance_ratio_[1]), 4),
+        "total": round(float(np.sum(pca_model.explained_variance_ratio_)), 4),
+    },
+    "districts_clustered": cluster_list,
+}
 
 
 @app.get("/api/clusters/regions")
@@ -1612,8 +1541,26 @@ def list_prediction_history(farmer_id: Optional[int] = None, search: str = ""):
 
         cursor.execute(sql, tuple(params))
         rows = cursor.fetchall()
+        numeric_fields = [
+            "temperature",
+            "humidity",
+            "rainfall",
+            "soil_moisture",
+            "soil_ph",
+            "soil_organic_carbon",
+            "priority_index",
+            "daily_deficit",
+        ]
         for row in rows:
-            format_history_row(row)
+            for key in numeric_fields:
+                if row.get(key) is not None:
+                    row[key] = float(row[key])
+                else:
+                    row[key] = 0.0
+            if row.get("predicted_at"):
+                row["predicted_at"] = row["predicted_at"].strftime("%Y-%m-%d %H:%M")
+            else:
+                row["predicted_at"] = ""
         return {"status": "success", "total": len(rows), "history": rows}
     except mysql.connector.Error as query_err:
         raise HTTPException(status_code=500, detail=str(query_err))
