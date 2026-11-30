@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "krishijal-fastapi-mysql-v2",
     "name": "KrishiJal - Crop Stress, Irrigation Priority & MySQL API",
-    "description": "Complete Postman Collection for the KrishiJal FastAPI Backend, ML Inference, Geospatial Analytics, and MySQL Farmer Records CRUD.\nSupports Localhost (http://127.0.0.1:8000) and Render production using the {{base_url}} variable.",
+    "description": "Complete Postman Collection for the KrishiJal Irrigation Officer Decision Support API: ML Inference, 732-District Priority & Cluster Analytics, and MySQL Farmer Records CRUD.\nSupports Localhost (http://127.0.0.1:8000) and Render production using the {{base_url}} variable.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -165,6 +165,18 @@
               "raw": "{{base_url}}/api/dataset/info",
               "host": ["{{base_url}}"],
               "path": ["api", "dataset", "info"]
+            }
+          }
+        },
+        {
+          "name": "GET Aggregated Districts Summary (/api/districts)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/districts",
+              "host": ["{{base_url}}"],
+              "path": ["api", "districts"]
             }
           }
         },

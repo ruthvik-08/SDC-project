@@ -2,7 +2,7 @@
 
 ## Crop Stress & Irrigation Priority Decision Support System (KrishiJal)
 
-This guide covers running **KrishiJal** locally on macOS/Windows/Linux with MySQL, sharing via Ngrok, and deploying to **Render** (`render.yaml`).
+This guide covers running **KrishiJal** (designed for **Irrigation Officers** with field-level MySQL farmer records) locally on macOS/Windows/Linux with MySQL, sharing via Ngrok, and deploying to **Render** (`render.yaml`).
 
 ---
 

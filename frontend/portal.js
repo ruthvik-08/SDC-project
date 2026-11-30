@@ -152,12 +152,6 @@ function getRiskStatusLabel(d) {
   return "Optimal / Low Risk";
 }
 
-function getPriorityCategoryLabel(ipi) {
-  if (ipi >= 50.0) return "High Priority";
-  if (ipi >= 35.0) return "Medium Priority";
-  return "Low Priority";
-}
-
 function getStressLayerColor(stressLevel) {
   if (stressLevel === "Severe") return "#D94740";
   if (stressLevel === "High") return "#EF873D";
@@ -181,12 +175,6 @@ function getPriorityScoreColor(score) {
   if (score >= 50.0) return "var(--red)";
   if (score >= 35.0) return "var(--amber)";
   return "var(--green)";
-}
-
-function getPriorityBadgeClass(score) {
-  if (score >= 50.0) return "high";
-  if (score >= 35.0) return "med";
-  return "low";
 }
 
 function selectOptionCaseInsensitive(selectEl, targetText) {
@@ -600,9 +588,9 @@ function showInfo(d, p, mlRes) {
       var meanWet = 0;
       if (count > 0) meanWet = totalWet / count;
 
-      html = "<span class='tag' style='color:var(--geo-accent);margin-bottom:4px;'>INDIA GEOSPATIAL INTELLIGENCE</span>"
-        + "<h4>All-India Overview</h4>"
-        + "<p>Interactive view across all 37 States/UTs and " + count + " districts. Hover a state boundary or click any state to enter State Map mode.</p>"
+      html = "<span class='tag' style='color:var(--geo-accent);margin-bottom:4px;'>IRRIGATION OFFICER OVERVIEW</span>"
+        + "<h4>All-India Monitoring</h4>"
+        + "<p>Monitor crop stress, priority levels, and soil wetness across " + count + " districts in India. Select any State to inspect its districts.</p>"
         + "<div class='intel-section'>"
         + "<div class='intel-section-title'>National Agricultural Snapshot</div>"
         + "<div class='intel-kpi-grid'>"
@@ -612,9 +600,9 @@ function showInfo(d, p, mlRes) {
         + "<div class='intel-kpi'><span>Mean Soil Wetness</span><b style='color:" + getWetnessLayerColor(meanWet) + ";' class='intel-anim-num' data-target='" + meanWet.toFixed(2) + "' data-decimals='2'>0.00</b></div>"
         + "</div></div>"
         + "<div class='intel-section'>"
-        + "<div class='intel-section-title'>Navigation Guide</div>"
-        + "<p>1. Click any State (e.g. Telangana) or pick from dropdown.</p>"
-        + "<p>2. Select any District to run live Random Forest intelligence.</p>"
+        + "<div class='intel-section-title'>Officer Workflow</div>"
+        + "<p>1. Click any State or choose one above to zoom into its districts.</p>"
+        + "<p>2. Select a District to review priority rank, water deficit, and release depth.</p>"
         + "</div>";
     }
   } else if (!d) {
@@ -648,7 +636,9 @@ function showInfo(d, p, mlRes) {
 
     var stressLevel = d.stress;
     var ipiScore = Number(d.ipi || 0);
-    var priorityCat = getPriorityCategoryLabel(ipiScore);
+    var priorityCat = "Low Priority";
+    if (ipiScore >= 50.0) priorityCat = "High Priority";
+    else if (ipiScore >= 35.0) priorityCat = "Medium Priority";
     var depthText = "Based on model priority score";
     var reasonText = "Derived from verified crop water stress index and district baseline observations.";
     var actionText = "Monitor field moisture and align irrigation with crop stage.";
@@ -1481,13 +1471,7 @@ function initPredictorForm() {
   if (predFarmerSel) {
     predFarmerSel.onchange = function() {
       var fid = parseInt(this.value, 10);
-      var fObj = null;
-      for (var fi = 0; fi < allFarmersList.length; fi++) {
-        if (allFarmersList[fi].farmer_id === fid) {
-          fObj = allFarmersList[fi];
-          break;
-        }
-      }
+      var fObj = findFarmerById(fid);
       var nameIn = document.getElementById("pred-farmer-name");
       var phoneIn = document.getElementById("pred-farmer-phone");
       var villIn = document.getElementById("pred-farmer-village");
@@ -2199,11 +2183,13 @@ function renderPriorityTable() {
   var html = "";
   for (var i = 0; i < pageItems.length; i++) {
     var d = pageItems[i];
-    var badgeCls = getPriorityBadgeClass(d.irrigation_priority_index);
+    var badgeCls = "low";
+    if (d.irrigation_priority_index >= 50.0) badgeCls = "high";
+    else if (d.irrigation_priority_index >= 35.0) badgeCls = "med";
     html += "<tr>"
       + "<td class='mono'><b>#" + d.rank + "</b></td>"
       + "<td><b>" + d.district + "</b></td>"
-      + "<td>" + d.state + "</td>"
+      + "<td>" + formatStateName(d.state) + "</td>"
       + "<td>" + (d.crop_type || "Mixed") + "</td>"
       + "<td class='mono'><b>" + d.irrigation_priority_index + "</b></td>"
       + "<td><span class='badge " + badgeCls + "'>" + d.priority_category + "</span></td>"
@@ -2219,12 +2205,26 @@ function renderPriorityTable() {
 function filterRankings() {
   var search = (document.getElementById("ranking-search").value || "").toLowerCase().trim();
   var state = document.getElementById("ranking-state-filter").value;
+  var rawTerms = search.split(",");
+  var terms = [];
+  for (var tIdx = 0; tIdx < rawTerms.length; tIdx++) {
+    var part = rawTerms[tIdx].trim();
+    if (part) terms.push(part);
+  }
 
   currentFilteredPriority = [];
   for (var i = 0; i < allPriorityList.length; i++) {
     var d = allPriorityList[i];
-    var matchesSearch = !search || d.district.toLowerCase().indexOf(search) !== -1 || d.state.toLowerCase().indexOf(search) !== -1;
-    var matchesState = state === "ALL" || d.state === state;
+    var formattedSt = formatStateName(d.state);
+    var matchesSearch = terms.length === 0;
+    for (var ti = 0; ti < terms.length; ti++) {
+      var term = terms[ti];
+      if (d.district.toLowerCase().indexOf(term) !== -1 || formattedSt.toLowerCase().indexOf(term) !== -1) {
+        matchesSearch = true;
+        break;
+      }
+    }
+    var matchesState = state === "ALL" || formattedSt === state;
     var matchesCat = currentRankCategory === "ALL" || d.priority_category === currentRankCategory;
     if (matchesSearch && matchesState && matchesCat) {
       currentFilteredPriority.push(d);
@@ -2247,7 +2247,7 @@ function loadPriorityData() {
 
       var states = {};
       for (var i = 0; i < allPriorityList.length; i++) {
-        states[allPriorityList[i].state] = true;
+        states[formatStateName(allPriorityList[i].state)] = true;
       }
       var sortedStates = Object.keys(states).sort();
       var stateSel = document.getElementById("ranking-state-filter");
@@ -2355,9 +2355,18 @@ function filterClusters() {
   }
 }
 
-function renderPcaScatterPlot(list) {
+function renderPcaScatterPlot(list, pcaVariance) {
   var svg = document.getElementById("pca-svg");
   if (!svg || !list || list.length === 0) return;
+
+  var pc1Pct = "49.59";
+  var pc2Pct = "37.27";
+  if (pcaVariance && pcaVariance.pc1 !== undefined) {
+    pc1Pct = (pcaVariance.pc1 * 100).toFixed(2);
+  }
+  if (pcaVariance && pcaVariance.pc2 !== undefined) {
+    pc2Pct = (pcaVariance.pc2 * 100).toFixed(2);
+  }
 
   var width = 840;
   var height = 440;
@@ -2394,8 +2403,8 @@ function renderPcaScatterPlot(list) {
   var svgHtml = "<line x1='" + padLeft + "' y1='" + zeroY + "' x2='" + (width - padRight) + "' y2='" + zeroY + "' stroke='var(--line)' stroke-dasharray='4 4' stroke-width='1.5'/>";
   svgHtml += "<line x1='" + zeroX + "' y1='" + padTop + "' x2='" + zeroX + "' y2='" + (height - padBottom) + "' stroke='var(--line)' stroke-dasharray='4 4' stroke-width='1.5'/>";
   svgHtml += "<rect x='" + padLeft + "' y='" + padTop + "' width='" + innerW + "' height='" + innerH + "' fill='none' stroke='var(--line)' stroke-width='1'/>";
-  svgHtml += "<text x='" + centerX + "' y='" + (height - 14) + "' text-anchor='middle' font-size='12' font-weight='600' fill='var(--mute)'>Principal Component 1 (PC1: 49.59% Variance) &rarr; Moisture Deficit &amp; Evaporative Demand</text>";
-  svgHtml += "<text x='18' y='" + centerY + "' text-anchor='middle' transform='rotate(-90 18 " + centerY + ")' font-size='12' font-weight='600' fill='var(--mute)'>Principal Component 2 (PC2: 37.27%) &rarr; Thermal Profile</text>";
+  svgHtml += "<text x='" + centerX + "' y='" + (height - 14) + "' text-anchor='middle' font-size='12' font-weight='600' fill='var(--mute)'>Principal Component 1 (PC1: " + pc1Pct + "% Variance) &rarr; Moisture Deficit &amp; Evaporative Demand</text>";
+  svgHtml += "<text x='18' y='" + centerY + "' text-anchor='middle' transform='rotate(-90 18 " + centerY + ")' font-size='12' font-weight='600' fill='var(--mute)'>Principal Component 2 (PC2: " + pc2Pct + "%) &rarr; Thermal Profile</text>";
 
   for (var j = 0; j < list.length; j++) {
     var d = list[j];
@@ -2497,7 +2506,7 @@ function loadClustersData() {
         if (iEl) iEl.textContent = cInfo.mean_priority_index;
       }
 
-      renderPcaScatterPlot(allClustersList);
+      renderPcaScatterPlot(allClustersList, res.pca_variance);
       filterClusters();
       if (selected && distLayer) recolor();
     })
@@ -2717,7 +2726,7 @@ function loadFarmersData() {
       var predSel = document.getElementById("pred-farmer-select");
       if (predSel) {
         var prevVal = predSel.value;
-        predSel.innerHTML = '<option value="">-- New or Guest Farmer --</option>';
+        predSel.innerHTML = '<option value="">-- New or District Assessment --</option>';
         for (var i = 0; i < allFarmersList.length; i++) {
           var f = allFarmersList[i];
           var opt = document.createElement("option");

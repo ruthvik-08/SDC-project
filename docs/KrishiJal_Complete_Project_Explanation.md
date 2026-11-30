@@ -27,37 +27,37 @@
 
 ## 1. Project Overview & Objectives
 
-**KrishiJal** is a full-stack machine learning and web application designed to help Indian farmers, agronomists, and irrigation officers make data-driven watering decisions. Instead of relying on guesswork or fixed calendar schedules, the system uses local temperature, rainfall, humidity, soil moisture, crop type, and crop growth stage to determine:
-1. How stressed a crop currently is (`Low`, `Moderate`, `High`, or `Severe`).
-2. How urgent irrigation is on a numerical scale from `0` to `100` (**Irrigation Priority Index**), along with the recommended irrigation water depth in millimeters.
+**KrishiJal** is a full-stack machine learning and web application built primarily for **Irrigation Officers** (alongside field agronomists and farmers) to make data-driven water-allocation decisions across Indian districts. Instead of relying on guesswork or fixed calendar schedules, the system evaluates local temperature, rainfall, humidity, soil moisture, crop type, and crop growth stage to help an Irrigation Officer determine:
+1. How stressed a district or field crop currently is (`Low`, `Moderate`, `High`, or `Severe`).
+2. How urgent irrigation release is on a numerical scale from `0` to `100` (**Irrigation Priority Index**), along with recommended irrigation depth in millimeters (`mm`) and district priority rank.
 
-### Core Objectives
-- Unify satellite/meteorological weather indicators, crop evapotranspiration (`ET0`, `ETc`), and soil properties across India into one clean dataset.
-- Train and compare multiple supervised ML algorithms for both classification and regression, keeping the best models serialized as `.pkl` files.
-- Segment Indian districts into homogeneous **Agro-Climatic Zones** using unsupervised K-Means clustering and PCA visualization.
-- Store real farmer profiles and live prediction records persistently in a normalized **MySQL** relational database with full Create, Read, Update, and Delete (CRUD) operations.
-- Present all intelligence inside a single cohesive **6-module web portal** accessible anywhere via browser.
+### Core Objectives & Irrigation Officer Support
+- **Monitor District Agricultural Conditions:** Unify meteorological weather indicators, crop evapotranspiration (`ET0`, `ETc`), NDVI, and soil properties across **732 districts** into an interactive India geospatial portal.
+- **Identify Stressed Crop Areas & Compare Districts:** Compare districts side-by-side in ranked urgency tables (`#/ranking`), state drilldowns (`#/map`), and 2D PCA zone charts (`#/clusters`).
+- **Train & Benchmark ML Models:** Compare supervised classification and regression algorithms in Kaggle Version 5 and deploy serialized `.pkl` models via FastAPI.
+- **Segment Homogeneous Agro-Climatic Zones:** Group all 732 districts using unsupervised K-Means (`k=4`) and PCA (`n_components=2`) for zone-specific water policy.
+- **Maintain Audit-Ready MySQL Field Records:** Store farmer field profiles, district soil readings, and live officer prediction logs persistently in a normalized **MySQL 8.0** relational database (`crop_stress_db`) with full CRUD operations.
 
 ---
 
 ## 2. Problem Statement
 
-Agriculture consumes the majority of freshwater resources in India, yet small and marginal farmers frequently face two costly extremes:
-- **Under-irrigation (Delayed watering):** Leads to soil moisture exhaustion, wilting, severe crop stress, and irreversible yield loss.
-- **Over-irrigation (Excess watering):** Wastes groundwater and electricity, leaches essential soil nutrients, and damages root aeration.
-
-Generic weather apps report temperature or rain probability, not crop-specific water stress or irrigation volume recommendations, and government datasets are rarely connected to farmer-level decision logs.
+Agriculture consumes the majority of freshwater resources in India, yet district **Irrigation Officers** and small farmers frequently lack unified operational tools to balance scarce water supplies:
+- **Lack of District-Level Prioritization:** Generic weather forecasts report temperature or rain probability rather than quantitative crop water stress or ranked canal/micro-irrigation urgency across districts.
+- **Under-Irrigation & Yield Loss:** Delayed water release in high-deficit belts causes soil moisture exhaustion, wilting, and severe crop stress.
+- **Over-Irrigation & Resource Waste:** Uniform calendar-based release wastes water and electricity in humid or well-saturated zones.
+- **Disconnected Field Logs:** Historical climate data and field-level farmer inspection records are rarely linked inside a single auditable database.
 
 ---
 
 ## 3. Proposed Solution
 
-KrishiJal bridges raw agro-climatic data and practical farm decisions through four connected layers:
+KrishiJal supports the **Irrigation Officer** end-to-end through four connected layers:
 
 1. **Data & ML Pipeline (Kaggle Notebook Version 5):** Preprocesses multi-source agricultural observations (`krishijal_master_dataset.csv`), standardizes 14 physical features, tunes Random Forest models with `GridSearchCV`, and exports trained `.pkl` models alongside verified evaluation metrics.
-2. **Backend Decision Engine (`backend/main.py`):** Loads the saved `.pkl` models at startup, exposes REST endpoints through FastAPI, validates user inputs with Pydantic, computes agronomic advisories, and writes records to MySQL.
-3. **MySQL Database Layer (`database/crop_stress_db.sql`):** Maintains normalized tables (`farmers`, `districts`, `crops`, `soil_info`, `irrigation_predictions`, `prediction_history`) with foreign keys so every farm prediction is auditable.
-4. **6-Module Interactive Web Portal (`frontend/`):** Lets users inspect an all-India geospatial district map, run live interactive predictions, view ranked priority queues, review ML benchmarks, explore PCA cluster zones, and manage farmer records.
+2. **Backend Decision Engine (`backend/main.py`):** Loads the saved `.pkl` models at startup, exposes REST endpoints through FastAPI, validates inputs with Pydantic, computes irrigation allocation advisories, and writes records to MySQL.
+3. **MySQL Database Layer (`database/crop_stress_db.sql`):** Maintains 6 normalized tables (`farmers`, `districts`, `crops`, `soil_info`, `irrigation_predictions`, `prediction_history`) with foreign keys so field assessments remain auditable.
+4. **6-Module Interactive Web Portal (`frontend/`):** Lets Irrigation Officers monitor an all-India geospatial district map, run live ML predictions, compare 732 districts by priority rank, review ML benchmarks, explore PCA cluster zones, and manage field farmer records.
 
 ---
 
@@ -87,9 +87,13 @@ The processed dataset is stored at [`data/processed/krishijal_master_dataset.csv
 
 ### Exploratory Data Figures (From Kaggle Version 5)
 
-| Crop Stress Distribution | Feature Correlation Heatmap |
+| Crop Stress Distribution | Irrigation Priority Distribution |
 | :---: | :---: |
-| ![Stress Distribution](figures/01_stress_level_distribution.png) | ![Correlation Heatmap](figures/03_feature_correlation_heatmap.png) |
+| ![Stress Distribution](figures/01_stress_level_distribution.png) | ![Priority Distribution](figures/02_irrigation_priority_distribution.png) |
+
+| Feature Correlation Heatmap | Temperature vs Crop Stress |
+| :---: | :---: |
+| ![Correlation Heatmap](figures/03_feature_correlation_heatmap.png) | ![Temperature vs Stress](figures/04_temperature_vs_stress_boxplot.png) |
 
 ---
 
@@ -220,7 +224,7 @@ The database schema in [`database/crop_stress_db.sql`](../database/crop_stress_d
 
 ## 11. API Communication
 
-When a farmer or reviewer interacts with the UI (`frontend/portal.js`), `fetch()` communicates with FastAPI JSON endpoints:
+When an Irrigation Officer or reviewer interacts with the UI (`frontend/portal.js`), `fetch()` communicates with FastAPI JSON endpoints:
 
 | Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
@@ -302,6 +306,6 @@ When a farmer or reviewer interacts with the UI (`frontend/portal.js`), `fetch()
 - **How do you prevent target leakage in ML evaluation?**  
   Derived target indicators (`cwsi`, `water_deficit`) are excluded from the 14 input features used during model training, `StandardScaler` is fit strictly on the 5,323 training samples, and evaluation runs on the unseen 1,331 stratified test set.
 - **How are the 4 Agro-Climatic Clusters computed?**  
-  Using unsupervised **K-Means (`k=4`)** over 10 standardized climate/soil variables and projected into 2 dimensions via **PCA** (`n_components=2`) for plotting.
+  Using unsupervised **K-Means (`k=4`)** over 10 standardized climate/soil variables and projected into 2 dimensions via **PCA** (`n_components=2`) for plotting. In the Kaggle Version 5 160-district notebook evaluation, 2D PCA explained `70.82%` of variance; at runtime across all **732 districts**, 2D PCA explains **`86.86%`** (`PC1: 49.59%`, `PC2: 37.27%`), grouping Zone 0 (`44` Cool Mountain districts), Zone 1 (`188` Humid Coastal districts), Zone 2 (`400` Semi-Arid/High-Deficit districts), and Zone 3 (`100` Wet Tropical districts).
 - **What happens if MySQL is temporarily disconnected?**  
-  All ML predictions, geospatial maps, clusters, and benchmarks continue working cleanly via `.pkl` models and static dataset files, while `/api/db/health` safely reports database connection status without crashing the server.
+  All ML predictions, geospatial maps, district priority comparisons, clusters, and benchmarks continue working cleanly via `.pkl` models and static dataset files, while `/api/db/health` safely reports database connection status without crashing the server.

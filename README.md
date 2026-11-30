@@ -6,66 +6,90 @@
 [![MySQL](https://img.shields.io/badge/MySQL-8.0%20CRUD-4479A1.svg)](https://www.mysql.com/)
 [![Kaggle](https://img.shields.io/badge/Kaggle-Notebook%20v5%20Synced-20BEFF.svg)](https://www.kaggle.com/code/ruthvikpasupunuri/crop-stress-and-irrigation-priority-decision-suppo)
 
-**KrishiJal** is an end-to-end **Agricultural Intelligence and Decision Support System** built for KMIT academic submission. It unifies satellite/meteorological agro-climatic data, trained Scikit-Learn ML models, a MySQL 8.0 relational database, and a unified 6-module Leaflet + FastAPI portal covering Indian States & Union Territories.
+**KrishiJal** is an end-to-end **Agricultural Intelligence and Decision Support System** prepared for KMIT SDC-I faculty evaluation. Designed primarily for **Irrigation Officers**, it unifies satellite/meteorological agro-climatic data, trained Scikit-Learn ML models, a MySQL 8.0 relational database, and a 6-module Leaflet + FastAPI portal covering **732 districts across India**.
 
 ---
 
-## Live Demo & Kaggle Single Source of Truth
+## Primary Stakeholder & Decision-Support Workflow
+
+**Primary Stakeholder:** **Irrigation Officer** (supported by district field farmer records as agricultural ecosystem context)
+
+KrishiJal supports an Irrigation Officer across six practical operational tasks:
+1. **Monitor District Agricultural Conditions:** Explore state and district choropleth layers across 732 districts (`36` Indian States & Union Territories, represented across `37` state boundary features).
+2. **Identify Crop Stress Hotspots:** Detect districts and simulated field scenarios in `High` or `Severe` water stress using `Crop Stress` map overlays, risk pulse alerts, and Random Forest probabilities.
+3. **Review Irrigation Priority Rankings:** Inspect the sortable, state-filterable 732-district urgency queue ordered from highest to lowest `Irrigation Priority Index (0–100)` with recommended irrigation depth (`mm`).
+4. **Compare Districts Side-by-Side:** Compare multiple districts within any state or enter comma-separated district names (e.g., `Bikaner, Khammam`) in the Priority module, or inspect relative positions in the 2D PCA cluster plot.
+5. **Examine Environmental Indicators:** Inspect 14 agro-climatic features including air temperature, humidity, rainfall, effective soil wetness, soil pH, organic carbon, solar radiation, NDVI, `ET0`, `ETc`, and Crop Water Stress Index (`CWSI`).
+6. **Support Water-Allocation & Field Records:** Translate model outputs into actionable canal/micro-irrigation release depths and persist field assessments linked to registered farmers in MySQL (`crop_stress_db`).
+
+---
+
+## Live Demo, GitHub & Kaggle Reference
 
 - **GitHub Repository:** https://github.com/ruthvik-08/SDC-project
-- **Deployed Portal (Render):** https://crop-stress-and-irrigation-priority.onrender.com/app/
+- **Deployed Application (Render):** https://crop-stress-and-irrigation-priority.onrender.com/app/
 - **Kaggle Training Notebook (Version 5):** https://www.kaggle.com/code/ruthvikpasupunuri/crop-stress-and-irrigation-priority-decision-suppo
 
-All website ML metrics in [backend/model_evaluation_metrics.json](backend/model_evaluation_metrics.json) and saved `.pkl` weights in [models/saved_models/](models/saved_models/) are directly synchronized with [notebooks/krishijal_complete_pipeline.ipynb](notebooks/krishijal_complete_pipeline.ipynb) (Kaggle Version 5).
+Website ML metrics in [backend/model_evaluation_metrics.json](backend/model_evaluation_metrics.json) and saved `.pkl` weights in [models/saved_models/](models/saved_models/) are synchronized with [notebooks/krishijal_complete_pipeline.ipynb](notebooks/krishijal_complete_pipeline.ipynb) (Kaggle Version 5).
 
 ---
 
 ## Six Integrated Dashboard Modules
 
-Every page of [frontend/index.html](frontend/index.html) shares consistent navigation across all 6 modules via the top sticky bar, home shortcut buttons, feature cards, and per-view quick-switch dock:
+Every view in [frontend/index.html](frontend/index.html) shares a sticky navigation bar (with light/dark mode toggle) and quick-switch module dock across all 6 portals:
 
-| # | Module | Route | Capability |
+| # | Module | Route | Irrigation Officer Capability |
 | :-: | :--- | :--- | :--- |
-| 1 | **Geospatial Map** | `#/map` | Interactive Leaflet choropleth with Clean/Satellite basemaps, highlighted State borders, 732+ district drilldowns, soil health, and seasonal profiles |
-| 2 | **Predictor** | `#/predictor` | Live 14-feature control station predicting Stress Level (`Low`–`Severe`), Irrigation Priority Index (`0–100`), daily water deficit, and farmer advisory |
-| 3 | **Irrigation Priority** | `#/ranking` | Ranked district priority queue sorted descending by urgency score with crop/soil water deficit breakdown |
-| 4 | **ML Benchmarks** | `#/benchmarks` | Dynamic benchmark dashboard displaying actual Kaggle Version 5 classifier & regressor metrics plus Random Forest confusion matrix |
-| 5 | **Agro-Climatic Clusters** | `#/clusters` | K-Means (`k=4`) and 2D PCA zone segmentation grouping districts into homogeneous water-management zones |
-| 6 | **Farmer Records** | `#/farmers` | Full MySQL CRUD portal (`Create`, `Read`, `Update`, `Delete`) linked to prediction history and one-click loading into Predictor |
+| 1 | **Geospatial Map** | `#/map` | Interactive Leaflet map with Satellite, Dark, and Light basemaps, toggleable State boundaries, 732-district risk layers (`Crop Stress`, `Irrigation Priority`, `Soil Wetness`), and live Random Forest drilldowns |
+| 2 | **Predictor** | `#/predictor` | 14-feature control station with rotary dials, verified district baselines, preset scenarios, stress probabilities, water-deficit estimate, and MySQL logging |
+| 3 | **Irrigation Priority** | `#/ranking` | Ranked 732-district urgency table sorted by priority index with Top 10 high-priority chart, state filter, category filter, pagination, and comma-separated district comparison |
+| 4 | **ML Benchmarks** | `#/benchmarks` | Verified Kaggle Version 5 comparison across 3 classifiers and 3 regressors plus the 4×4 Random Forest confusion matrix |
+| 5 | **Agro-Climatic Clusters** | `#/clusters` | K-Means (`k=4`) and interactive 2D PCA projection grouping all 732 districts into homogeneous irrigation strategy zones |
+| 6 | **Farmer Records** | `#/farmers` | Normalized MySQL CRUD registry (`Create`, `Read`, `Update`, `Delete`) for field farmer profiles, inspection history, and one-click Predictor prefill |
+
+---
+
+## Technology Stack & Architecture
+
+- **Frontend:** HTML5, CSS3, ES6 Vanilla JavaScript (`frontend/index.html`, `frontend/portal.css`, `frontend/portal.js`), Leaflet.js (`1.9.4`)
+- **Backend API:** Python `3.11+`, FastAPI, Uvicorn (`backend/main.py`, `main.py` symlink, `run_local.py`), Pydantic
+- **Machine Learning:** Scikit-Learn (`RandomForestClassifier`, `RandomForestRegressor`, `DecisionTreeClassifier`, `DecisionTreeRegressor`, `LogisticRegression`, `LinearRegression`, `PolynomialFeatures`, `KNeighborsClassifier`, `StandardScaler`, `KMeans`, `PCA`), Pandas, NumPy, Joblib
+- **Database:** MySQL `8.0` via `mysql-connector-python` and `python-dotenv` (`database/crop_stress_db.sql` with 6 foreign-key-linked tables)
+- **Verification & Deployment:** Python test suite (`tests/test_project.py`), Postman collection (`postman/KrishiJal_Postman_Collection.json`), Render config (`render.yaml`)
+
+```text
+Browser UI (6 Modules + Leaflet)  --[REST JSON]-->  FastAPI Backend (backend/main.py)
+                                                       |-- Loads 7 .pkl models + Scaler
+                                                       |-- Precomputes 732-district K-Means & PCA
+                                                       |-- Reads krishijal_master_dataset.csv & GeoJSON
+                                                       +-- Connects via .env --> MySQL 8.0 (crop_stress_db)
+```
 
 ---
 
 ## Kaggle Version 5 Machine Learning Evaluation
 
 Dataset pipeline in [notebooks/krishijal_complete_pipeline.ipynb](notebooks/krishijal_complete_pipeline.ipynb):
-- Master dataset ([data/processed/krishijal_master_dataset.csv](data/processed/krishijal_master_dataset.csv)): **7,386 total rows × 72 columns** (`4,758` daily + `1,896` monthly + `732` district baselines) covering **10 crops** and **4 growth stages**.
-- Training/Test modeling subset: **6,654 daily/monthly observations** across 159 sampled stations, stratified 80/20 split (**5,323 train / 1,331 test**) scaled with `StandardScaler` (`14` agronomic features).
+- Master dataset ([data/processed/krishijal_master_dataset.csv](data/processed/krishijal_master_dataset.csv)): **7,386 total rows × 72 columns** (`4,758` daily + `1,896` monthly + `732` district baselines) covering **10 crops** (`Barley`, `Cotton`, `Groundnut`, `Maize`, `Mustard`, `Pulses`, `Rice`, `Soybean`, `Sugarcane`, `Wheat`) and **4 growth stages**.
+- Modeling subset: **6,654 daily/monthly observations**, stratified 80/20 split (**5,323 train / 1,331 test**) scaled with `StandardScaler` (`14` agronomic features).
 
 ### 1. Crop Stress Classification (4 Classes: Low, Moderate, High, Severe)
 
-| Algorithm | Hyperparameters | Accuracy | Precision | Recall | F1-Score | Status |
+| Algorithm | Hyperparameters | Accuracy | Precision | Recall | F1-Score | Role |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Random Forest Classifier** | `n_estimators=100, max_depth=12` (GridSearchCV cv=3) | **99.55%** | **99.56%** | **99.55%** | **99.55%** | **Best Overall** (`.pkl`) |
-| **Decision Tree Classifier** | `max_depth=8` | 99.47% | 99.48% | 99.47% | 99.47% | Comparison Model |
-| **Logistic Regression** | `max_iter=1000` | 96.02% | 96.06% | 96.02% | 96.03% | Linear Baseline |
-
-**Random Forest Confusion Matrix (1,331 Test Samples):**
-```text
-Actual \ Pred |  Low | Moderate | High | Severe
---------------+------+----------+------+-------
-Low           |  995 |        2 |    0 |      0
-Moderate      |    0 |      180 |    2 |      0
-High          |    0 |        0 |  113 |      0
-Severe        |    0 |        0 |    2 |     37
-```
+| **Random Forest Classifier** | `n_estimators=100, max_depth=12` (GridSearchCV cv=3) | **99.55%** | **99.56%** | **99.55%** | **99.55%** | **Primary Classifier** (`.pkl`) |
+| **Decision Tree Classifier** | `max_depth=8` | 99.47% | 99.48% | 99.47% | 99.47% | Saved Comparison (`.pkl`) |
+| **Logistic Regression** | `max_iter=1000` | 96.02% | 96.06% | 96.02% | 96.03% | Linear Baseline (`.pkl`) |
 
 ### 2. Irrigation Priority Index Regression (Continuous Score `0–100`)
 
-| Algorithm | Hyperparameters | MAE | MSE | RMSE | R² Score | Status |
+| Algorithm | Hyperparameters | MAE | MSE | RMSE | R² Score | Role |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Random Forest Regressor** | `n_estimators=100, max_depth=12` | **0.4538** | **0.9127** | **0.9554** | **0.9952** | **Best Regressor** (`.pkl`) |
-| **Decision Tree Regressor** | `max_depth=8` | 1.1975 | 4.0257 | 2.0064 | 0.9789 | Non-Linear Comparison |
-| **Linear Regression** | Default OLS | 4.8669 | 37.1909 | 6.0984 | 0.8055 | Linear Baseline |
+| **Random Forest Regressor** | `n_estimators=100, max_depth=12` | **0.4538** | **0.9127** | **0.9554** | **0.9952** | **Primary Regressor** (`.pkl`) |
+| **Decision Tree Regressor** | `max_depth=8` | 1.1975 | 4.0257 | 2.0064 | 0.9789 | Saved Comparison (`.pkl`) |
+| **Linear Regression** | Default OLS | 4.8669 | 37.1909 | 6.0984 | 0.8055 | Linear Baseline (`.pkl`) |
+
+At runtime, `backend/main.py` also fits `KNeighborsClassifier` (selectable in `/api/predict/crop-stress`), `PolynomialFeatures(degree=2)` regressors for deficit estimation, and `KMeans(k=4)` + `PCA(n_components=2)` across all **732 districts** (`86.86%` variance explained on 732 districts; `70.82%` in Kaggle v5's 160-district notebook evaluation).
 
 ### Verified Output Plots (Extracted from Kaggle Version 5)
 
@@ -133,6 +157,32 @@ SDC-project/
 
 ---
 
+## MySQL Database Design & REST API Overview
+
+`database/crop_stress_db.sql` defines **6 normalized tables** in `crop_stress_db` with foreign keys (`ON DELETE CASCADE`):
+- `farmers`, `districts`, `crops`, `soil_info`, `irrigation_predictions`, `prediction_history`
+- Database credentials are loaded from local `.env` via `python-dotenv` (never committed). ML, map, ranking, and clustering routes remain operational even when MySQL is detached (such as on free-tier cloud deployment without managed MySQL).
+
+Key REST endpoints served by FastAPI (`backend/main.py`):
+- **Health & Metadata:** `GET /`, `GET /health`, `GET /api/db/health`, `GET /docs`
+- **ML Inference:** `POST /predict`, `POST /api/predict/crop-stress`, `POST /api/predict/irrigation-priority`
+- **District Analytics & Benchmarks:** `GET /api/dataset/info`, `GET /api/district-profile`, `GET /api/districts`, `GET /api/districts/all`, `GET /api/coverage-report`, `GET /api/irrigation/priority`, `GET /api/clusters/regions`, `GET /api/models/evaluation`
+- **MySQL CRUD:** `GET/POST /api/farmers`, `PUT/DELETE /api/farmers/{farmer_id}`, `GET /api/predictions/history`, `DELETE /api/predictions/{prediction_id}`
+
+---
+
+## KMIT SDC-I 40-Mark Evaluation Alignment
+
+| Evaluation Component | Marks | Project Evidence |
+| :--- | :---: | :--- |
+| **Presentation** | 5 | Problem, objectives, architecture, Kaggle v5 figures, and beginner walkthrough ([Explanation Guide](docs/KrishiJal_Complete_Project_Explanation.md)) |
+| **Code Execution** | 20 | Working FastAPI + 6-module SPA, sequential beginner-readable Python/JS, 7 loaded `.pkl` models, validated APIs & 8-stage test suite |
+| **Database Design** | 5 | Normalized 6-table MySQL 8.0 schema with foreign keys and full CRUD operations (`/api/farmers`, `/api/predictions/history`) |
+| **Stakeholder Usage** | 5 | End-to-end **Irrigation Officer** workflow: map stress monitoring, priority ranking, district comparison, indicator simulation, field records |
+| **Project Innovation** | 5 | 732-district interactive geospatial Choropleth, 14-feature rotary predictor, runtime K-Means + 2D PCA zonation, dark/light theme |
+
+---
+
 ## Quickstart (Local Mac / Linux / Windows)
 
 ```bash
@@ -158,6 +208,6 @@ python3 tests/test_project.py
 
 ## Documentation Index
 
-- **[Complete Academic Explanation (13 Topics + Viva Q&A)](docs/KrishiJal_Complete_Project_Explanation.md)** — Beginner-friendly explanation written for first-year B.Tech presentation and KMIT faculty evaluation.
+- **[Complete Academic Explanation (14 Sections + Viva Q&A)](docs/KrishiJal_Complete_Project_Explanation.md)** — Beginner-friendly explanation written for KMIT SDC-I faculty evaluation.
 - **[Deployment & Operations Guide](DEPLOYMENT.md)** — Local MySQL setup, Ngrok demo workflow, and Render cloud deployment.
 - **[Postman Collection](postman/KrishiJal_Postman_Collection.json)** — Ready-to-import test collection for every REST API route.

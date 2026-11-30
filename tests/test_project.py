@@ -121,6 +121,7 @@ def test_5_api_endpoints():
     r_root = client.get("/")
     assert r_root.status_code == 200
     assert r_root.json()["status"] == "Online and Operational"
+    assert r_root.json()["primary_stakeholder"] == "Irrigation Officer"
 
     r_health = client.get("/health")
     assert r_health.status_code == 200
@@ -137,7 +138,9 @@ def test_5_api_endpoints():
     assert r_info.json()["total_records"] in [6654, 7386]
 
     assert len(client.get("/api/districts").json()["districts"]) >= 158
-    assert len(client.get("/api/clusters/regions").json()["districts_clustered"]) >= 158
+    clusters_res = client.get("/api/clusters/regions").json()
+    assert len(clusters_res["districts_clustered"]) >= 158
+    assert clusters_res["clusters_summary"]["0"]["name"] == "Cool Mountain & High-Altitude Zone"
     assert len(client.get("/api/irrigation/priority").json()["ranked_districts"]) >= 158
 
     r_eval = client.get("/api/models/evaluation")

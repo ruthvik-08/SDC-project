@@ -5,22 +5,20 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark" id="color-scheme-meta">
   <script>
-    (function() {
-      var saved = null;
-      try { saved = localStorage.getItem("color-scheme"); } catch (e) {}
-      var scheme = saved || "light dark";
-      var meta = document.getElementById("color-scheme-meta");
-      if (meta) meta.content = scheme;
-      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      if (scheme === "dark" || (scheme === "light dark" && prefersDark)) {
-        document.documentElement.dataset.theme = "dark";
-      }
-    })();
+    var initSavedTheme = null;
+    try { initSavedTheme = localStorage.getItem("color-scheme"); } catch (e) {}
+    var initScheme = initSavedTheme || "light dark";
+    var initMeta = document.getElementById("color-scheme-meta");
+    if (initMeta) initMeta.content = initScheme;
+    var initPrefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    if (initScheme === "dark" || (initScheme === "light dark" && initPrefersDark)) {
+      document.documentElement.dataset.theme = "dark";
+    }
   </script>
   <title>KrishiJal – Crop Stress &amp; Irrigation Intelligence Portal</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="portal.css?v=8">
+  <link rel="stylesheet" href="portal.css?v=9">
 </head>
 <body>
 
@@ -53,9 +51,9 @@
 
     <section class="hero">
       <div class="in">
-        <span class="tag">AI Decision Support System</span>
-        <h1>Open data for climate-resilient agriculture</h1>
-        <p class="lead">KrishiJal unifies machine learning and satellite remote sensing to forecast crop water stress, compute district-level irrigation priority indices, and identify agro-climatic zones across 36 Indian States &amp; UTs.</p>
+        <span class="tag">Irrigation Officer Decision Support</span>
+        <h1>Precision Water Intelligence for Irrigation Officers</h1>
+        <p class="lead">KrishiJal empowers Irrigation Officers to monitor crop water stress, inspect district weather and soil indicators, compare irrigation priority rankings, and guide water-resource allocation across 732 Indian districts.</p>
         <div class="hero-btns">
           <a class="btn fill hero-shortcut" href="#/map">Geospatial Map</a>
           <a class="btn outline hero-shortcut" href="#/predictor">Predictor</a>
@@ -68,9 +66,9 @@
     </section>
 
     <section class="sec" id="thematic-portals">
-      <span class="tag">System Modules</span>
+      <span class="tag">Irrigation Officer Workflow</span>
       <h2>Agricultural Intelligence &amp; Decision Portals</h2>
-      <p class="sec-desc">Explore verified empirical data, spatial boundaries, real-time ML forecasting, and farmer database records engineered for water conservation and precision irrigation.</p>
+      <p class="sec-desc">Monitor district crop conditions, compare irrigation priority scores, inspect agro-climatic indicators, validate ML benchmarks, and manage field farmer logs for water allocation decisions.</p>
 
       <div class="cards-grid">
 
@@ -87,7 +85,7 @@
           <div class="card-body">
             <span class="card-badge">FLAGSHIP MODULE</span>
             <h3>Geospatial Map</h3>
-            <p>Interactive India map with Satellite and Clean basemaps, state borders, and district drilldowns for crop stress, priority index, and soil wetness.</p>
+            <p>Monitor state and district boundaries with Satellite, Dark, and Light views to identify crop stress hotspots, priority levels, and soil wetness.</p>
             <span class="card-link">Open Geospatial Map <span class="arrow">&rarr;</span></span>
           </div>
         </a>
@@ -116,7 +114,7 @@
           <div class="card-body">
             <span class="card-badge">ML INFERENCE</span>
             <h3>Predictor</h3>
-            <p>Control station with weather and soil rotary dials to predict crop stress, irrigation priority index, daily water deficit, and farmer advisories.</p>
+            <p>Simulate 14 district weather, soil, and crop indicators to predict crop stress, irrigation priority index, daily water deficit, and allocation advisories.</p>
             <span class="card-link">Open Predictor <span class="arrow">&rarr;</span></span>
           </div>
         </a>
@@ -126,30 +124,30 @@
             <div class="mini-rank-bars">
               <div class="mini-bar-row">
                 <span>Bikaner</span>
-                <div class="mini-bar"><div class="mini-fill" style="width:94%;background:#c0392b"></div></div>
-                <span>64.4</span>
+                <div class="mini-bar"><div class="mini-fill" style="width:95%;background:#c0392b"></div></div>
+                <span>60.8</span>
               </div>
               <div class="mini-bar-row">
-                <span>Jodhpur</span>
-                <div class="mini-bar"><div class="mini-fill" style="width:88%;background:#c0392b"></div></div>
-                <span>61.2</span>
+                <span>Jaisalmer</span>
+                <div class="mini-bar"><div class="mini-fill" style="width:85%;background:#c0392b"></div></div>
+                <span>54.1</span>
               </div>
               <div class="mini-bar-row">
-                <span>Kurnool</span>
-                <div class="mini-bar"><div class="mini-fill" style="width:68%;background:#e8873a"></div></div>
-                <span>48.5</span>
+                <span>Barmer</span>
+                <div class="mini-bar"><div class="mini-fill" style="width:82%;background:#c0392b"></div></div>
+                <span>52.2</span>
               </div>
               <div class="mini-bar-row">
-                <span>Karnal</span>
-                <div class="mini-bar"><div class="mini-fill" style="width:38%;background:#2e9e5b"></div></div>
-                <span>28.1</span>
+                <span>Khammam</span>
+                <div class="mini-bar"><div class="mini-fill" style="width:29%;background:#2e9e5b"></div></div>
+                <span>18.4</span>
               </div>
             </div>
           </div>
           <div class="card-body">
             <span class="card-badge">DECISION SUPPORT</span>
             <h3>Irrigation Priority</h3>
-            <p>All-India 732-district quantitative irrigation priority ranking sorted from highest to lowest need with recommended water depths (mm), search, and state filters.</p>
+            <p>Review and compare 732 districts sorted by urgency score with recommended water depths (mm), state filters, and district search.</p>
             <span class="card-link">Open Irrigation Priority <span class="arrow">&rarr;</span></span>
           </div>
         </a>
@@ -228,7 +226,7 @@
           <div class="card-body">
             <span class="card-badge">MYSQL DATABASE</span>
             <h3>Farmer Records</h3>
-            <p>Create, edit, search, and delete farmer profiles, inspect soil records, and track saved ML irrigation prediction history in MySQL.</p>
+            <p>Maintain field-level farmer profiles linked to Irrigation Officer assessments, inspect soil records, and audit saved prediction logs in MySQL.</p>
             <span class="card-link">Open Farmer Records <span class="arrow">&rarr;</span></span>
           </div>
         </a>
@@ -310,9 +308,9 @@
 
   <section id="view-predictor" class="subview">
     <div class="view-header">
-      <span class="tag">Decision Engine</span>
+      <span class="tag">Irrigation Officer Decision Engine</span>
       <h1>Predictor</h1>
-      <p>Agricultural monitoring control station delivering real-time machine learning inference via trained Random Forest models to forecast localized crop water stress, compute dynamic irrigation priority indices, and calculate water deficits across Indian districts.</p>
+      <p>Agricultural monitoring workstation for Irrigation Officers using trained Random Forest models to inspect weather and soil indicators, detect crop stress, estimate daily water deficits, and plan district irrigation releases.</p>
     </div>
 
     <div class="sec" style="padding-top:0;">
@@ -320,22 +318,22 @@
 
         <div class="pred-card">
           <div class="station-header">
-            <h3>Agricultural Control Station</h3>
+            <h3>Officer Field &amp; District Control Station</h3>
             <span class="station-status-pill">Active Telemetry</span>
           </div>
-          <p class="sub">Select location across 732 districts and tune environmental indicators using rotary control knobs to execute real-time model predictions.</p>
+          <p class="sub">Select any of 732 districts and adjust weather or soil indicators with rotary knobs to evaluate irrigation urgency and optionally log field inspections.</p>
 
           <form id="pred-form" onsubmit="return false;">
 
             <div class="control-module" style="margin-bottom:16px;">
               <div class="module-header">
-                <span class="module-title">Farmer Record (Auto-Save to MySQL)</span>
+                <span class="module-title">Field Beneficiary Record (Auto-Save to MySQL)</span>
                 <span class="module-badge">Optional</span>
               </div>
               <div class="form-field" style="margin-bottom:12px;">
                 <label for="pred-farmer-select">Select Saved Farmer</label>
                 <select id="pred-farmer-select">
-                  <option value="">-- New or Guest Farmer --</option>
+                  <option value="">-- New or District Assessment --</option>
                 </select>
               </div>
               <div class="form-grid-2" style="margin-bottom:0;">
@@ -344,7 +342,7 @@
                   <input type="text" id="pred-farmer-name" placeholder="e.g. Ramesh Kumar">
                 </div>
                 <div class="form-field" style="margin-bottom:8px;">
-                  <label for="pred-farmer-phone">Phone / Village</label>
+                  <label for="pred-farmer-phone">Phone Number</label>
                   <input type="text" id="pred-farmer-phone" placeholder="e.g. 9876543210">
                 </div>
               </div>
@@ -402,6 +400,7 @@
                   <option value="Pulses">Pulses</option>
                   <option value="Groundnut">Groundnut</option>
                   <option value="Mustard">Mustard</option>
+                  <option value="Soybean">Soybean</option>
                   <option value="Barley">Barley</option>
                 </select>
               </div>
@@ -697,7 +696,7 @@
             </div>
 
             <div class="advisory-card">
-              <h5 id="res-advisory-title">Farmer Actionable Advisory</h5>
+              <h5 id="res-advisory-title">Irrigation Allocation Advisory</h5>
               <p id="res-advisory-text">Rapid soil moisture depletion observed. Schedule irrigation within 24–48 hours.</p>
             </div>
 
@@ -738,9 +737,9 @@
 
   <section id="view-ranking" class="subview">
     <div class="view-header">
-      <span class="tag">Decision Support Engine</span>
+      <span class="tag">Irrigation Allocation Decision Engine</span>
       <h1>Irrigation Priority</h1>
-      <p>Quantitative ranking of 732 agricultural districts across all 36 Indian States and Union Territories derived from trained Random Forest models, Crop Water Stress Index (CWSI), and daily soil moisture deficits.</p>
+      <p>Quantitative ranking of 732 districts across India derived from trained Random Forest models, Crop Water Stress Index (CWSI), and soil moisture levels to help Irrigation Officers compare districts and prioritize water releases.</p>
     </div>
 
     <div class="sec" style="padding-top:0;">
@@ -769,7 +768,7 @@
       </div>
 
       <div class="toolbar">
-        <input type="text" id="ranking-search" placeholder="Search 732 districts or states (e.g. Bikaner, Khammam, Nashik)…">
+        <input type="text" id="ranking-search" placeholder="Search or compare districts (e.g. Bikaner, Khammam, Rajasthan)…">
         <select id="ranking-state-filter">
           <option value="ALL">All States &amp; UTs (36)</option>
         </select>
@@ -825,8 +824,8 @@
       <div class="takeaway-banner">
         <div class="takeaway-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></div>
         <div class="takeaway-text">
-          <h4>Actionable Irrigation Takeaway (Decision Insight)</h4>
-          <p>Districts with Irrigation Priority Index &ge; 50.0 (e.g. Bikaner and Jodhpur in the Arid Belt) require immediate high-priority allocation of 40–50 mm water depth to prevent root-zone moisture depletion, while 150 low-deficit districts can maintain routine conservation schedules.</p>
+          <h4>Officer Allocation Takeaway (Decision Insight)</h4>
+          <p>High Priority districts with Irrigation Priority Index &ge; 50.0 (led by Bikaner, Jaisalmer, and Barmer) require urgent 40–50 mm water allocation, while Medium Priority districts (35.0–49.9) call for 25–35 mm scheduled supply and Low Priority zones maintain routine conservation.</p>
         </div>
       </div>
     </div>
@@ -1109,8 +1108,8 @@
       <div class="takeaway-banner">
         <div class="takeaway-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></div>
         <div class="takeaway-text">
-          <h4>Zonation Strategy Summary (Actionable Policy Insight)</h4>
-          <p>Regional clustering demonstrates that uniform irrigation protocols are inefficient across India. High-efficiency micro-sprinklers must be prioritized for Zone 2 (Arid Deficit Belt), furrow irrigation for Zone 0 (Central Belt), and drainage canal regulation for Zone 1 (Coastal Belt).</p>
+          <h4>Zonation Strategy Summary (Irrigation Officer Policy Insight)</h4>
+          <p>Regional clustering guides zone-specific water allocation: precision micro-drip is prioritized for Zone 2 (Semi-Arid &amp; High-Deficit Core, 400 districts), drainage canal regulation for Zone 1 (Humid Coastal &amp; Floodplain, 188 districts), terraced gravity flow for Zone 0 (Cool Mountain, 44 districts), and watershed storage for Zone 3 (Wet Tropical, 100 districts).</p>
         </div>
       </div>
     </div>
@@ -1118,9 +1117,9 @@
 
   <section id="view-farmers" class="subview">
     <div class="view-header">
-      <span class="tag">MySQL CRUD Database</span>
+      <span class="tag">MySQL CRUD · Officer Field Registry</span>
       <h1>Farmer Records</h1>
-      <p>Manage registered farmer profiles, soil types, and district crop details in MySQL (<code style="font-family:'JetBrains Mono',monospace;">crop_stress_db</code>), and inspect full ML prediction logs.</p>
+      <p>Maintain field-level farmer profiles, soil types, and district inspection prediction logs in MySQL (<code style="font-family:'JetBrains Mono',monospace;">crop_stress_db</code>) to support Irrigation Officer follow-up across districts.</p>
     </div>
 
     <div class="sec" style="padding-top:0;">
@@ -1206,6 +1205,7 @@
                 <option value="Pulses">Pulses</option>
                 <option value="Groundnut">Groundnut</option>
                 <option value="Mustard">Mustard</option>
+                <option value="Soybean">Soybean</option>
                 <option value="Barley">Barley</option>
               </select>
             </div>
@@ -1290,6 +1290,6 @@
   </section>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="portal.js?v=8"></script>
+  <script src="portal.js?v=9"></script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import pandas as pd
 
@@ -49,6 +50,11 @@ for feature in geo_json["features"]:
     dt = props["district"]
     map_districts[(clean_text(st), clean_text(dt))] = (st, dt)
 
+existing_records = {}
+if os.path.exists("frontend/data/portal_data.json"):
+    with open("frontend/data/portal_data.json", "r") as prev_file:
+        existing_records = json.load(prev_file)
+
 portal_records = {}
 unmatched_count = 0
 
@@ -87,8 +93,16 @@ for (state_name, district_name), group in data.groupby(["state", "district"]):
             best_count = count
             dominant_stress = label
 
+    base_rows = group[group["granularity"] == "district_baseline"]
+    if len(base_rows) > 0:
+        sample_row = base_rows.iloc[0]
+    else:
+        sample_row = group.iloc[0]
+
     record_key = target[0] + "|" + target[1]
-    portal_records[record_key] = {
+    prev_entry = existing_records.get(record_key, {})
+
+    entry = {
         "state": target[0],
         "district": target[1],
         "ipi": round(float(group["irrigation_priority_index"].mean()), 1),
@@ -99,7 +113,17 @@ for (state_name, district_name), group in data.groupby(["state", "district"]):
         "stress_counts": stress_counts,
         "months": months_dict,
         "records": len(group),
+        "crop": str(sample_row["crop_type"]),
+        "soil_type": str(sample_row["soil_type"]),
+        "temperature": round(float(sample_row["temperature"]), 1),
+        "humidity": round(float(sample_row["humidity"]), 1),
     }
+
+    for extra_key in ["irrigation_coverage", "crop_area_ha", "crop_yield_t_ha"]:
+        if extra_key in prev_entry:
+            entry[extra_key] = prev_entry[extra_key]
+
+    portal_records[record_key] = entry
 
 with open("frontend/data/portal_data.json", "w") as out_file:
     json.dump(portal_records, out_file)

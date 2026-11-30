@@ -180,28 +180,36 @@ model_poly_deficit = Pipeline(
 
 stress_label_map = {0: "Low", 1: "Moderate", 2: "High", 3: "Severe"}
 
-cluster_profiles_info = {
+zone_profiles = {
     0: {
-        "name": "High-Evaporation Central & Western Zone",
-        "description": "High temperature, moderate soil moisture.",
+        "name": "Cool Mountain & High-Altitude Zone",
+        "description": "Lower temperature, alpine and mountain terrain, stable moisture with seasonal snowmelt.",
+        "recommended_strategy": "Gravity Flow / Terraced Water Harvesting",
+        "color": "#d9784f",
     },
     1: {
-        "name": "Humid Coastal & Floodplain Belt",
-        "description": "High relative humidity, abundant rainfall.",
+        "name": "Humid Coastal & Deltaic Floodplain Belt",
+        "description": "High relative humidity, abundant monsoon rainfall, deltaic soils with low irrigation deficit.",
+        "recommended_strategy": "Drainage Canal Regulation & Furrow",
+        "color": "#0f766e",
     },
     2: {
-        "name": "Arid & Semi-Arid Moisture-Deficit Belt",
-        "description": "Low rainfall, sandy soils, high water stress.",
+        "name": "Semi-Arid & High-Deficit Agricultural Core",
+        "description": "High summer temperature, progressive soil moisture depletion, high evapotranspiration demand.",
+        "recommended_strategy": "Precision Micro-Drip & Sprinklers",
+        "color": "#c0392b",
     },
     3: {
-        "name": "Cool Mountain & Sub-Himalayan Plateau",
-        "description": "Lower temperature, mountain soils, stable moisture.",
+        "name": "Wet Tropical & Heavy Rain Zone",
+        "description": "Elevated natural precipitation, dense canopy, prolonged root-zone soil saturation.",
+        "recommended_strategy": "Surface Water Storage / Watershed",
+        "color": "#2e9e5b",
     },
 }
 
 app = FastAPI(
     title="KrishiJal - All-India Crop Stress & Irrigation Priority System",
-    description="Machine Learning decision support system for agricultural water conservation across Indian agro-climatic zones.",
+    description="Decision support system enabling Irrigation Officers to monitor crop water stress, prioritize district water allocation, and manage field records across Indian agro-climatic zones.",
     version="2.2.0",
 )
 
@@ -323,8 +331,9 @@ class FarmerRequest(BaseModel):
 root_response = {
     "project": "Crop Stress and Irrigation Priority Decision Support System (KrishiJal)",
     "project_name": "KrishiJal Decision Support System",
-    "description": "Machine Learning-based decision support system helping Indian farmers identify crop water stress and optimize irrigation scheduling.",
-    "primary_stakeholders": "Farmers",
+    "description": "Machine Learning decision support system enabling Irrigation Officers to monitor crop water stress, compare district indicators, review priority rankings, and guide water allocation.",
+    "primary_stakeholder": "Irrigation Officer",
+    "primary_stakeholders": "Irrigation Officers (Primary Stakeholder), District Agronomists & Farmers",
     "status": "Online and Operational",
     "version": "2.2.0",
     "api_documentation": "/docs",
@@ -335,6 +344,7 @@ root_response = {
         "prediction": "POST /predict",
         "crop_stress_api": "POST /api/predict/crop-stress",
         "irrigation_priority_api": "POST /api/predict/irrigation-priority",
+        "dataset_info": "GET /api/dataset/info",
         "districts_data": "GET /api/districts",
         "regional_clusters": "GET /api/clusters/regions",
         "irrigation_priority_table": "GET /api/irrigation/priority",
@@ -342,6 +352,9 @@ root_response = {
         "district_profile": "GET /api/district-profile",
         "coverage_report": "GET /api/coverage-report",
         "districts_all": "GET /api/districts/all",
+        "db_health": "GET /api/db/health",
+        "farmers_crud": "GET/POST /api/farmers | PUT/DELETE /api/farmers/{farmer_id}",
+        "prediction_history": "GET /api/predictions/history | DELETE /api/predictions/{prediction_id}",
     },
     "features_required_for_predict": feature_cols,
     "models_active": {
@@ -749,11 +762,8 @@ def get_dataset_info():
 
 districts_summary = []
 for d_name, grp in df_master.groupby("district"):
-    if "cluster_id" in grp:
-        c_id = int(grp["cluster_id"].mode()[0])
-    else:
-        c_id = 0
-    c_info = cluster_profiles_info.get(c_id, {"name": "General Agricultural Zone", "description": ""})
+    c_id = int(grp["cluster_id"].mode()[0])
+    c_info = zone_profiles.get(c_id, {"name": "General Agricultural Zone", "description": ""})
     mean_ipi = round(float(grp["irrigation_priority_index"].mean()), 1)
 
     if mean_ipi >= 50.0:
@@ -772,57 +782,12 @@ for d_name, grp in df_master.groupby("district"):
     else:
         stress_lbl = "Low"
 
-    if "latitude" in grp:
-        lat_val = round(float(grp["latitude"].iloc[0]), 4)
-    else:
-        lat_val = 20.0
-
-    if "longitude" in grp:
-        lon_val = round(float(grp["longitude"].iloc[0]), 4)
-    else:
-        lon_val = 78.0
-
-    if "state_lgd_code" in grp:
-        st_lgd = int(grp["state_lgd_code"].iloc[0])
-    else:
-        st_lgd = 0
-
-    if "district_lgd_code" in grp:
-        dt_lgd = int(grp["district_lgd_code"].iloc[0])
-    else:
-        dt_lgd = 0
-
-    if "nitrogen_status" in grp:
-        n_status = str(grp["nitrogen_status"].iloc[0])
-    else:
-        n_status = "Optimal (Medium N)"
-
-    if "soil_ph_character" in grp:
-        ph_char = str(grp["soil_ph_character"].iloc[0])
-    else:
-        ph_char = "Neutral / Balanced"
-
-    if "soil_health_index" in grp:
-        sh_index = round(float(grp["soil_health_index"].iloc[0]), 1)
-    else:
-        sh_index = 50.0
-
-    if "shc_macro_nitrogen_low_share_2024_25" in grp:
-        n_low = round(float(grp["shc_macro_nitrogen_low_share_2024_25"].iloc[0]), 3)
-    else:
-        n_low = 0.0
-
-    if "shc_macro_soil_ph_neutral_share_2024_25" in grp:
-        ph_neut = round(float(grp["shc_macro_soil_ph_neutral_share_2024_25"].iloc[0]), 3)
-    else:
-        ph_neut = 1.0
-
     districts_summary.append(
         {
             "district": d_name,
             "state": grp["state"].iloc[0],
-            "latitude": lat_val,
-            "longitude": lon_val,
+            "latitude": round(float(grp["latitude"].iloc[0]), 4),
+            "longitude": round(float(grp["longitude"].iloc[0]), 4),
             "crop_type": grp["crop_type"].iloc[0],
             "growth_stage": grp["growth_stage"].iloc[0],
             "soil_type": grp["soil_type"].iloc[0],
@@ -845,13 +810,13 @@ for d_name, grp in df_master.groupby("district"):
             "stress_level": stress_lbl,
             "cluster_id": c_id,
             "cluster_name": c_info["name"],
-            "state_lgd_code": st_lgd,
-            "district_lgd_code": dt_lgd,
-            "nitrogen_status": n_status,
-            "soil_ph_character": ph_char,
-            "soil_health_index": sh_index,
-            "soil_nitrogen_low_share": n_low,
-            "soil_ph_neutral_share": ph_neut,
+            "state_lgd_code": int(grp["state_lgd_code"].iloc[0]),
+            "district_lgd_code": int(grp["district_lgd_code"].iloc[0]),
+            "nitrogen_status": str(grp["nitrogen_status"].iloc[0]),
+            "soil_ph_character": str(grp["soil_ph_character"].iloc[0]),
+            "soil_health_index": round(float(grp["soil_health_index"].iloc[0]), 1),
+            "soil_nitrogen_low_share": round(float(grp["shc_macro_nitrogen_low_share_2024_25"].iloc[0]), 3),
+            "soil_ph_neutral_share": round(float(grp["shc_macro_soil_ph_neutral_share_2024_25"].iloc[0]), 3),
         }
     )
 
@@ -1164,33 +1129,6 @@ def get_irrigation_priority():
     return priority_response
 
 
-zone_profiles = {
-    0: {
-        "name": "Cool Mountain & High-Altitude Zone",
-        "description": "Lower temperature, alpine and mountain terrain, stable moisture with seasonal snowmelt.",
-        "recommended_strategy": "Gravity Flow / Terraced Water Harvesting",
-        "color": "#d9784f",
-    },
-    1: {
-        "name": "Humid Coastal & Deltaic Floodplain Belt",
-        "description": "High relative humidity, abundant monsoon rainfall, deltaic soils with low irrigation deficit.",
-        "recommended_strategy": "Drainage Canal Regulation & Furrow",
-        "color": "#0f766e",
-    },
-    2: {
-        "name": "Semi-Arid & High-Deficit Agricultural Core",
-        "description": "High summer temperature, progressive soil moisture depletion, high evapotranspiration demand.",
-        "recommended_strategy": "Precision Micro-Drip & Sprinklers",
-        "color": "#c0392b",
-    },
-    3: {
-        "name": "Wet Tropical & Heavy Rain Zone",
-        "description": "Elevated natural precipitation, dense canopy, prolonged root-zone soil saturation.",
-        "recommended_strategy": "Surface Water Storage / Watershed",
-        "color": "#2e9e5b",
-    },
-}
-
 clustering_features = [
     "temperature",
     "rainfall",
@@ -1338,31 +1276,23 @@ def list_farmers(search: str = ""):
     cursor = conn.cursor(dictionary=True)
     try:
         query_text = search.strip()
+        sql = (
+            "SELECT f.farmer_id, f.farmer_name, f.phone, f.village, f.state_name, "
+            "f.district_name, f.primary_crop, f.soil_type, f.land_area_acres, "
+            "f.created_at, f.updated_at, COUNT(p.prediction_id) AS total_predictions "
+            "FROM farmers f "
+            "LEFT JOIN irrigation_predictions p ON f.farmer_id = p.farmer_id "
+        )
+        params = ()
         if query_text:
             like_val = f"%{query_text}%"
-            sql = (
-                "SELECT f.farmer_id, f.farmer_name, f.phone, f.village, f.state_name, "
-                "f.district_name, f.primary_crop, f.soil_type, f.land_area_acres, "
-                "f.created_at, f.updated_at, COUNT(p.prediction_id) AS total_predictions "
-                "FROM farmers f "
-                "LEFT JOIN irrigation_predictions p ON f.farmer_id = p.farmer_id "
+            sql += (
                 "WHERE f.farmer_name LIKE %s OR f.district_name LIKE %s OR f.state_name LIKE %s "
                 "OR f.village LIKE %s OR f.primary_crop LIKE %s "
-                "GROUP BY f.farmer_id "
-                "ORDER BY f.farmer_id DESC"
             )
-            cursor.execute(sql, (like_val, like_val, like_val, like_val, like_val))
-        else:
-            sql = (
-                "SELECT f.farmer_id, f.farmer_name, f.phone, f.village, f.state_name, "
-                "f.district_name, f.primary_crop, f.soil_type, f.land_area_acres, "
-                "f.created_at, f.updated_at, COUNT(p.prediction_id) AS total_predictions "
-                "FROM farmers f "
-                "LEFT JOIN irrigation_predictions p ON f.farmer_id = p.farmer_id "
-                "GROUP BY f.farmer_id "
-                "ORDER BY f.farmer_id DESC"
-            )
-            cursor.execute(sql)
+            params = (like_val, like_val, like_val, like_val, like_val)
+        sql += "GROUP BY f.farmer_id ORDER BY f.farmer_id DESC"
+        cursor.execute(sql, params)
 
         rows = cursor.fetchall()
         for row in rows:
