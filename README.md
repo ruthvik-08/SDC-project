@@ -207,7 +207,5 @@ python3 tests/test_project.py
 ---
 
 ## Documentation Index
-
-- **[Complete Academic Explanation (14 Sections + Viva Q&A)](docs/KrishiJal_Complete_Project_Explanation.md)** — Beginner-friendly explanation written for KMIT SDC-I faculty evaluation.
 - **[Deployment & Operations Guide](DEPLOYMENT.md)** — Local MySQL setup, Ngrok demo workflow, and Render cloud deployment.
 - **[Postman Collection](postman/KrishiJal_Postman_Collection.json)** — Ready-to-import test collection for every REST API route.
