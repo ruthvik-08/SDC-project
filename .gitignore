@@ -25,3 +25,6 @@ anaconda_projects/
 .env
 *.env
 !.env.example
+
+# Local faculty viva & preparation notes (must stay local only)
+faculty_preparation/

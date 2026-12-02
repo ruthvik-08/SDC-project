@@ -97,6 +97,9 @@ var clusterColorMap = {
 };
 
 var allFarmersList = [];
+var currentFilteredFarmers = [];
+var farmersPage = 1;
+var farmersPageSize = 10;
 var allHistoryList = [];
 var cachedEvaluationData = null;
 
@@ -270,17 +273,6 @@ function setBasemap(styleKey) {
 
 setBasemap("dark");
 
-function colorFor(d) {
-  if (!d) {
-    if (currentBasemap === "light") return "#d6cfc7";
-    return "#332F2B";
-  }
-  if (layer === "stress") return getStressLayerColor(d.stress);
-  if (layer === "ipi") return getPriorityLayerColor(Number(d.ipi || 0));
-  if (layer === "wet") return getWetnessLayerColor(Number(d.soil_wetness || 0));
-  return "#EF873D";
-}
-
 function dataFor(p) {
   if (!p) return null;
   var exactKey = p.state + "|" + p.district;
@@ -353,7 +345,17 @@ function styleState(f) {
 
 function styleDist(f) {
   var d = dataFor(f.properties);
-  var fill = colorFor(d);
+  var fill = "#EF873D";
+  if (!d) {
+    if (currentBasemap === "light") fill = "#d6cfc7";
+    else fill = "#332F2B";
+  } else if (layer === "stress") {
+    fill = getStressLayerColor(d.stress);
+  } else if (layer === "ipi") {
+    fill = getPriorityLayerColor(Number(d.ipi || 0));
+  } else if (layer === "wet") {
+    fill = getWetnessLayerColor(Number(d.soil_wetness || 0));
+  }
   var nDistState = normState(f.properties.state);
   var inActiveState = current && nDistState === normState(current);
   var isStateDimmed = current && !inActiveState;
@@ -2124,15 +2126,16 @@ function updateSortHeaders(tableSelector, activeKey, asc) {
   }
 }
 
-function updateTablePagination(prefix, total, start, end, page, pageSize) {
+function updateTablePagination(prefix, total, start, end, page, pageSize, itemLabel) {
   var infoEl = document.getElementById(prefix + "-pagination-info");
   var pageNumEl = document.getElementById(prefix + "-page-num");
   var prevBtn = document.getElementById(prefix + "-prev-btn");
   var nextBtn = document.getElementById(prefix + "-next-btn");
   if (!infoEl || !pageNumEl) return;
+  if (!itemLabel) itemLabel = "districts";
 
   if (total === 0) {
-    infoEl.textContent = "Showing 0 of 0 districts";
+    infoEl.textContent = "Showing 0 of 0 " + itemLabel;
     pageNumEl.textContent = "Page 0 of 0";
     if (prevBtn) prevBtn.disabled = true;
     if (nextBtn) nextBtn.disabled = true;
@@ -2140,7 +2143,7 @@ function updateTablePagination(prefix, total, start, end, page, pageSize) {
   }
 
   var totalPages = Math.ceil(total / pageSize);
-  infoEl.textContent = "Showing " + start + "–" + end + " of " + total + " districts";
+  infoEl.textContent = "Showing " + start + "–" + end + " of " + total + " " + itemLabel;
   pageNumEl.textContent = "Page " + page + " of " + totalPages;
   if (prevBtn) prevBtn.disabled = page <= 1;
   if (nextBtn) nextBtn.disabled = page >= totalPages;
@@ -2706,12 +2709,70 @@ function fillFarmerDistrictSelect(stateName, selectedDist) {
   }
 }
 
-function loadFarmersData() {
-  var searchEl = document.getElementById("farmers-search");
-  var q = "";
-  if (searchEl) q = searchEl.value.trim();
+function renderFarmersTable() {
+  var tbody = document.getElementById("farmers-tbody");
+  if (!tbody) return;
+  var list = currentFilteredFarmers;
+  if (!list || list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--mute);">No farmer records found matching your filter.</td></tr>';
+    updateTablePagination("farmers", 0, 0, 0, farmersPage, farmersPageSize, "farmers");
+    return;
+  }
 
-  fetch("/api/farmers?search=" + encodeURIComponent(q))
+  var total = list.length;
+  var startIdx = (farmersPage - 1) * farmersPageSize;
+  var endIdx = Math.min(startIdx + farmersPageSize, total);
+  var pageItems = list.slice(startIdx, endIdx);
+
+  var html = "";
+  for (var ri = 0; ri < pageItems.length; ri++) {
+    var row = pageItems[ri];
+    html += "<tr>"
+      + '<td class="mono">#' + escHtml(row.farmer_id) + "</td>"
+      + "<td><b>" + escHtml(row.farmer_name) + "</b></td>"
+      + "<td>" + escHtml(row.phone || "—") + "<br><small style='color:var(--mute);'>" + escHtml(row.village || "—") + "</small></td>"
+      + "<td><b>" + escHtml(row.district_name) + "</b><br><small style='color:var(--mute);'>" + escHtml(row.state_name) + "</small></td>"
+      + "<td>" + escHtml(row.primary_crop) + "<br><small style='color:var(--mute);'>" + escHtml(row.soil_type) + "</small></td>"
+      + '<td class="mono">' + Number(row.land_area_acres || 0).toFixed(1) + " ac</td>"
+      + '<td class="mono"><span class="badge">' + escHtml(row.total_predictions || 0) + "</span></td>"
+      + '<td><div class="tbl-actions">'
+      + '<button type="button" class="tbl-btn use" onclick="useFarmerInPredictor(' + Number(row.farmer_id) + ')">Predict</button>'
+      + '<button type="button" class="tbl-btn edit" onclick="editFarmerRecord(' + Number(row.farmer_id) + ')">Edit</button>'
+      + '<button type="button" class="tbl-btn del" onclick="deleteFarmerRecord(' + Number(row.farmer_id) + ')">Delete</button>'
+      + "</div></td></tr>";
+  }
+  tbody.innerHTML = html;
+  updateTablePagination("farmers", total, startIdx + 1, endIdx, farmersPage, farmersPageSize, "farmers");
+}
+
+function filterFarmersTable() {
+  var searchEl = document.getElementById("farmers-search");
+  var stateEl = document.getElementById("farmers-state-filter");
+  var q = "";
+  if (searchEl) q = searchEl.value.toLowerCase().trim();
+  var stFilter = "ALL";
+  if (stateEl) stFilter = stateEl.value;
+
+  currentFilteredFarmers = [];
+  for (var i = 0; i < allFarmersList.length; i++) {
+    var f = allFarmersList[i];
+    var matchesState = stFilter === "ALL" || f.state_name === stFilter;
+    var matchesSearch = !q
+      || String(f.farmer_name || "").toLowerCase().indexOf(q) !== -1
+      || String(f.district_name || "").toLowerCase().indexOf(q) !== -1
+      || String(f.state_name || "").toLowerCase().indexOf(q) !== -1
+      || String(f.village || "").toLowerCase().indexOf(q) !== -1
+      || String(f.primary_crop || "").toLowerCase().indexOf(q) !== -1;
+    if (matchesState && matchesSearch) {
+      currentFilteredFarmers.push(f);
+    }
+  }
+  farmersPage = 1;
+  renderFarmersTable();
+}
+
+function loadFarmersData() {
+  fetch("/api/farmers")
     .then(function(r) {
       if (!r.ok) {
         return r.json().then(function(e) { throw new Error(e.detail || ("HTTP " + r.status)); });
@@ -2751,37 +2812,34 @@ function loadFarmersData() {
         }
       }
 
-      var tbody = document.getElementById("farmers-tbody");
-      if (!tbody) return;
-      if (allFarmersList.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--mute);">No farmer records found yet. Add a farmer using the form above.</td></tr>';
-        return;
+      var fStateSel = document.getElementById("farmers-state-filter");
+      if (fStateSel) {
+        var prevSt = fStateSel.value;
+        var statesMap = {};
+        for (var si = 0; si < allFarmersList.length; si++) {
+          if (allFarmersList[si].state_name) {
+            statesMap[allFarmersList[si].state_name] = true;
+          }
+        }
+        var sortedFarmerStates = Object.keys(statesMap).sort();
+        fStateSel.innerHTML = '<option value="ALL">All States &amp; UTs (' + sortedFarmerStates.length + ')</option>';
+        for (var sj = 0; sj < sortedFarmerStates.length; sj++) {
+          var sOpt = document.createElement("option");
+          sOpt.value = sortedFarmerStates[sj];
+          sOpt.textContent = sortedFarmerStates[sj];
+          if (prevSt && prevSt === sortedFarmerStates[sj]) sOpt.selected = true;
+          fStateSel.appendChild(sOpt);
+        }
       }
 
-      var html = "";
-      for (var ri = 0; ri < allFarmersList.length; ri++) {
-        var row = allFarmersList[ri];
-        html += "<tr>"
-          + '<td class="mono">#' + escHtml(row.farmer_id) + "</td>"
-          + "<td><b>" + escHtml(row.farmer_name) + "</b></td>"
-          + "<td>" + escHtml(row.phone || "—") + "<br><small style='color:var(--mute);'>" + escHtml(row.village || "—") + "</small></td>"
-          + "<td><b>" + escHtml(row.district_name) + "</b><br><small style='color:var(--mute);'>" + escHtml(row.state_name) + "</small></td>"
-          + "<td>" + escHtml(row.primary_crop) + "<br><small style='color:var(--mute);'>" + escHtml(row.soil_type) + "</small></td>"
-          + '<td class="mono">' + Number(row.land_area_acres || 0).toFixed(1) + " ac</td>"
-          + '<td class="mono"><span class="badge">' + escHtml(row.total_predictions || 0) + "</span></td>"
-          + '<td><div class="tbl-actions">'
-          + '<button type="button" class="tbl-btn use" onclick="useFarmerInPredictor(' + Number(row.farmer_id) + ')">Predict</button>'
-          + '<button type="button" class="tbl-btn edit" onclick="editFarmerRecord(' + Number(row.farmer_id) + ')">Edit</button>'
-          + '<button type="button" class="tbl-btn del" onclick="deleteFarmerRecord(' + Number(row.farmer_id) + ')">Delete</button>'
-          + "</div></td></tr>";
-      }
-      tbody.innerHTML = html;
+      filterFarmersTable();
     })
     .catch(function(err) {
       var tbody = document.getElementById("farmers-tbody");
       if (tbody) {
         tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--red);">MySQL unavailable: ' + escHtml(err.message) + "</td></tr>";
       }
+      updateTablePagination("farmers", 0, 0, 0, 1, farmersPageSize, "farmers");
     });
 }
 
@@ -3057,7 +3115,36 @@ function initFarmersView() {
   if (refreshBtn) refreshBtn.onclick = loadDatabasePortalData;
 
   var fSearch = document.getElementById("farmers-search");
-  if (fSearch) fSearch.oninput = loadFarmersData;
+  if (fSearch) fSearch.oninput = filterFarmersTable;
+
+  var fStateFilter = document.getElementById("farmers-state-filter");
+  if (fStateFilter) fStateFilter.onchange = filterFarmersTable;
+
+  var fPrevBtn = document.getElementById("farmers-prev-btn");
+  if (fPrevBtn) {
+    fPrevBtn.onclick = function() {
+      if (farmersPage > 1) { farmersPage -= 1; renderFarmersTable(); }
+    };
+  }
+
+  var fNextBtn = document.getElementById("farmers-next-btn");
+  if (fNextBtn) {
+    fNextBtn.onclick = function() {
+      if (farmersPage < Math.ceil(currentFilteredFarmers.length / farmersPageSize)) {
+        farmersPage += 1;
+        renderFarmersTable();
+      }
+    };
+  }
+
+  var fPageSizeSel = document.getElementById("farmers-page-size");
+  if (fPageSizeSel) {
+    fPageSizeSel.onchange = function() {
+      farmersPageSize = parseInt(this.value, 10) || 10;
+      farmersPage = 1;
+      renderFarmersTable();
+    };
+  }
 
   var hSearch = document.getElementById("history-search");
   if (hSearch) hSearch.oninput = loadPredictionHistory;

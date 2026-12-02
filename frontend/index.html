@@ -1234,8 +1234,11 @@
         <h3>Registered Farmers Directory</h3>
         <div class="toolbar">
           <input type="text" id="farmers-search" placeholder="Search farmer by name, district, state, village, or crop...">
+          <select id="farmers-state-filter">
+            <option value="ALL">All States &amp; UTs</option>
+          </select>
         </div>
-        <div class="table-wrapper" style="box-shadow:none;border:none;">
+        <div class="table-wrapper" style="box-shadow:none;">
           <table class="data-table" id="farmers-table">
             <thead>
               <tr>
@@ -1253,6 +1256,20 @@
               <tr><td colspan="8" style="text-align:center;padding:24px;">Loading farmers from MySQL...</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="table-pagination" id="farmers-pagination">
+          <div class="pagination-info" id="farmers-pagination-info">Showing 1–10 of 0 farmers</div>
+          <div class="pagination-controls">
+            <button type="button" class="page-btn" id="farmers-prev-btn" disabled>&lsaquo; Prev</button>
+            <span class="page-current" id="farmers-page-num">Page 1 of 1</span>
+            <button type="button" class="page-btn" id="farmers-next-btn" disabled>Next &rsaquo;</button>
+            <select id="farmers-page-size" class="page-select" title="Rows per page">
+              <option value="10" selected>10 per page</option>
+              <option value="25">25 per page</option>
+              <option value="50">50 per page</option>
+              <option value="100">100 per page</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -1290,6 +1307,6 @@
   </section>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="portal.js?v=9"></script>
+  <script src="portal.js?v=11"></script>
 </body>
 </html>

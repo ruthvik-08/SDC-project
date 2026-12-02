@@ -19,58 +19,11 @@ from sklearn.decomposition import PCA
 
 load_dotenv()
 
-
-def get_db_connection():
-    try:
-        host = os.getenv("MYSQL_HOST", "127.0.0.1")
-        port = int(os.getenv("MYSQL_PORT", "3306"))
-        user = os.getenv("MYSQL_USER", "root")
-        password = os.getenv("MYSQL_PASSWORD", "")
-        database = os.getenv("MYSQL_DATABASE", "crop_stress_db")
-        conn = mysql.connector.connect(
-            host=host,
-            port=port,
-            user=user,
-            password=password,
-            database=database,
-        )
-        return conn, None
-    except mysql.connector.Error as err:
-        return None, str(err)
-
-
-def clean_name(text):
-    lowered = str(text).lower().replace("&", "and")
-    result = ""
-    for ch in lowered:
-        if ch.isalnum():
-            result = result + ch
-    return result
-
-
-def pick_number(data, keys, default_value):
-    for key in keys:
-        if key in data and data[key] is not None:
-            return float(data[key])
-    return float(default_value)
-
-
-def format_farmer_row(row):
-    if row.get("land_area_acres") is not None:
-        row["land_area_acres"] = float(row["land_area_acres"])
-    else:
-        row["land_area_acres"] = 0.0
-
-    if row.get("created_at"):
-        row["created_at"] = row["created_at"].strftime("%Y-%m-%d %H:%M")
-    else:
-        row["created_at"] = ""
-
-    if row.get("updated_at"):
-        row["updated_at"] = row["updated_at"].strftime("%Y-%m-%d %H:%M")
-    else:
-        row["updated_at"] = ""
-    return row
+db_host = os.getenv("MYSQL_HOST", "127.0.0.1")
+db_port = int(os.getenv("MYSQL_PORT", "3306"))
+db_user = os.getenv("MYSQL_USER", "root")
+db_password = os.getenv("MYSQL_PASSWORD", "")
+db_name = os.getenv("MYSQL_DATABASE", "crop_stress_db")
 
 
 df_master = pd.read_csv("data/processed/krishijal_master_dataset.csv")
@@ -99,25 +52,31 @@ df_india_agri = pd.DataFrame(
 
 district_agri_index = {}
 for _, row in df_india_agri.iterrows():
-    c_state = clean_name(row["State"])
-    c_dist = clean_name(row["District"])
+    c_state = ""
+    for ch in str(row["State"]).lower().replace("&", "and"):
+        if ch.isalnum():
+            c_state = c_state + ch
+    c_dist = ""
+    for ch in str(row["District"]).lower().replace("&", "and"):
+        if ch.isalnum():
+            c_dist = c_dist + ch
     row_dict = row.to_dict()
     district_agri_index[(c_state, c_dist)] = row_dict
     district_agri_index[c_dist] = row_dict
 
 master_district_soil = {}
 for (st, dt), grp in df_master.groupby(["state", "district"]):
-    if "soil_ph" in grp:
-        ph_val = round(float(grp["soil_ph"].iloc[0]), 1)
-    else:
-        ph_val = 7.4
-
-    if "soil_organic_carbon" in grp:
-        soc_val = round(float(grp["soil_organic_carbon"].iloc[0]), 2)
-    else:
-        soc_val = 0.48
-
-    master_district_soil[(clean_name(st), clean_name(dt))] = {"ph": ph_val, "soc": soc_val}
+    ph_val = round(float(grp["soil_ph"].iloc[0]), 1)
+    soc_val = round(float(grp["soil_organic_carbon"].iloc[0]), 2)
+    c_st_key = ""
+    for ch in str(st).lower().replace("&", "and"):
+        if ch.isalnum():
+            c_st_key = c_st_key + ch
+    c_dt_key = ""
+    for ch in str(dt).lower().replace("&", "and"):
+        if ch.isalnum():
+            c_dt_key = c_dt_key + ch
+    master_district_soil[(c_st_key, c_dt_key)] = {"ph": ph_val, "soc": soc_val}
 
 model_dir = "models/saved_models/"
 scaler = joblib.load(model_dir + "feature_scaler.pkl")
@@ -220,42 +179,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-def build_feature_row(data):
-    temp = pick_number(data, ["temperature", "temperature_c"], 30.0)
-    tmax = pick_number(data, ["temp_max"], temp + 5.5)
-    tmin = pick_number(data, ["temp_min"], temp - 5.5)
-    rain = pick_number(data, ["rainfall", "rainfall_mm"], 0.0)
-    hum = pick_number(data, ["humidity", "humidity_pct"], 50.0)
-    soil = pick_number(data, ["effective_soil_wetness", "soil_moisture"], 0.40)
-
-    default_solar = round(0.16 * np.sqrt(max(tmax - tmin, 1.0)) * 28.0, 1)
-    solar = pick_number(data, ["solar_radiation"], default_solar)
-    sph = pick_number(data, ["soil_ph"], 7.4)
-    soc = pick_number(data, ["soil_organic_carbon"], 0.48)
-
-    default_et0 = round(0.0023 * (temp + 17.8) * np.sqrt(max(tmax - tmin, 1.0)) * 14.5, 2)
-    et0 = pick_number(data, ["et0"], default_et0)
-    etc = pick_number(data, ["etc"], round(et0 * 1.10, 2))
-
-    default_ndvi = round(float(np.clip(0.55 + (soil * 0.20), 0.15, 0.88)), 3)
-    ndvi = pick_number(data, ["ndvi"], default_ndvi)
-
-    if data.get("crop_code") is not None:
-        crop_code = int(data["crop_code"])
-    else:
-        crop_name = data.get("crop_type") or "Cotton"
-        crop_code = int(crop_map.get(crop_name, 0))
-
-    if data.get("stage_code") is not None:
-        stage_code = int(data["stage_code"])
-    else:
-        stage_name = data.get("growth_stage") or "Reproductive"
-        stage_code = int(stage_map.get(stage_name, 1))
-
-    values = [[temp, tmax, tmin, rain, hum, soil, solar, sph, soc, ndvi, et0, etc, crop_code, stage_code]]
-    return pd.DataFrame(values, columns=feature_cols)
 
 
 class PredictRequest(BaseModel):
@@ -410,7 +333,59 @@ def get_health():
 
 @app.post("/predict")
 def predict(item: PredictRequest):
-    raw_df = build_feature_row(item.model_dump())
+    temp = float(item.temperature)
+    if item.temp_max is not None:
+        tmax = float(item.temp_max)
+    else:
+        tmax = temp + 5.5
+    if item.temp_min is not None:
+        tmin = float(item.temp_min)
+    else:
+        tmin = temp - 5.5
+    rain = float(item.rainfall)
+    hum = float(item.humidity)
+    soil = float(item.effective_soil_wetness)
+
+    if item.solar_radiation is not None:
+        solar = float(item.solar_radiation)
+    else:
+        solar = round(0.16 * np.sqrt(max(tmax - tmin, 1.0)) * 28.0, 1)
+    if item.soil_ph is not None:
+        sph = float(item.soil_ph)
+    else:
+        sph = 7.4
+    if item.soil_organic_carbon is not None:
+        soc = float(item.soil_organic_carbon)
+    else:
+        soc = 0.48
+    if item.et0 is not None:
+        et0 = float(item.et0)
+    else:
+        et0 = round(0.0023 * (temp + 17.8) * np.sqrt(max(tmax - tmin, 1.0)) * 14.5, 2)
+    if item.etc is not None:
+        etc = float(item.etc)
+    else:
+        etc = round(et0 * 1.10, 2)
+    if item.ndvi is not None:
+        ndvi = float(item.ndvi)
+    else:
+        ndvi = round(float(np.clip(0.55 + (soil * 0.20), 0.15, 0.88)), 3)
+
+    if item.crop_code is not None:
+        crop_code = int(item.crop_code)
+    else:
+        crop_name = item.crop_type or "Cotton"
+        crop_code = int(crop_map.get(crop_name, 0))
+    if item.stage_code is not None:
+        stage_code = int(item.stage_code)
+    else:
+        stage_name = item.growth_stage or "Reproductive"
+        stage_code = int(stage_map.get(stage_name, 1))
+
+    raw_df = pd.DataFrame(
+        [[temp, tmax, tmin, rain, hum, soil, solar, sph, soc, ndvi, et0, etc, crop_code, stage_code]],
+        columns=feature_cols,
+    )
     scaled_df = pd.DataFrame(scaler.transform(raw_df), columns=feature_cols)
 
     stress_code = int(model_rf.predict(scaled_df)[0])
@@ -458,7 +433,19 @@ def predict(item: PredictRequest):
     db_msg = "Read-only map intelligence lookup"
 
     if item.save_history is not False:
-        conn, err = get_db_connection()
+        conn = None
+        err = None
+        try:
+            conn = mysql.connector.connect(
+                host=db_host,
+                port=db_port,
+                user=db_user,
+                password=db_password,
+                database=db_name,
+            )
+        except mysql.connector.Error as db_err:
+            err = str(db_err)
+
         if conn is None:
             db_msg = err
         else:
@@ -469,10 +456,19 @@ def predict(item: PredictRequest):
                 crop_val = (item.crop_type or "Cotton").strip() or "Cotton"
                 stage_val = (item.growth_stage or "Reproductive").strip() or "Reproductive"
 
-                pair = (clean_name(state_val), clean_name(district_val))
+                c_st_val = ""
+                for ch in state_val.lower().replace("&", "and"):
+                    if ch.isalnum():
+                        c_st_val = c_st_val + ch
+                c_dt_val = ""
+                for ch in district_val.lower().replace("&", "and"):
+                    if ch.isalnum():
+                        c_dt_val = c_dt_val + ch
+
+                pair = (c_st_val, c_dt_val)
                 info = district_agri_index.get(pair)
                 if info is None:
-                    info = district_agri_index.get(clean_name(district_val))
+                    info = district_agri_index.get(c_dt_val)
                 if info is None:
                     info = {}
 
@@ -649,7 +645,37 @@ def predict(item: PredictRequest):
 
 @app.post("/api/predict/crop-stress")
 def predict_crop_stress(item: CropStressSimRequest):
-    raw_df = build_feature_row(item.model_dump())
+    if item.temperature is not None:
+        temp = float(item.temperature)
+    else:
+        temp = float(item.temperature_c)
+    tmax = float(item.temp_max)
+    tmin = float(item.temp_min)
+    if item.rainfall is not None:
+        rain = float(item.rainfall)
+    else:
+        rain = float(item.rainfall_mm)
+    if item.humidity is not None:
+        hum = float(item.humidity)
+    else:
+        hum = float(item.humidity_pct)
+    if item.effective_soil_wetness is not None:
+        soil = float(item.effective_soil_wetness)
+    else:
+        soil = float(item.soil_moisture)
+    solar = float(item.solar_radiation)
+    sph = float(item.soil_ph)
+    soc = float(item.soil_organic_carbon)
+    et0 = round(0.0023 * (temp + 17.8) * np.sqrt(max(tmax - tmin, 1.0)) * 14.5, 2)
+    etc = round(et0 * 1.10, 2)
+    ndvi = round(float(np.clip(0.55 + (soil * 0.20), 0.15, 0.88)), 3)
+    crop_code = int(crop_map.get(item.crop_type or "Cotton", 0))
+    stage_code = int(stage_map.get(item.growth_stage or "Reproductive", 1))
+
+    raw_df = pd.DataFrame(
+        [[temp, tmax, tmin, rain, hum, soil, solar, sph, soc, ndvi, et0, etc, crop_code, stage_code]],
+        columns=feature_cols,
+    )
     scaled_df = pd.DataFrame(scaler.transform(raw_df), columns=feature_cols)
 
     choice = item.selected_model or ""
@@ -704,7 +730,25 @@ def predict_crop_stress(item: CropStressSimRequest):
 
 @app.post("/api/predict/irrigation-priority")
 def predict_irrigation_priority(item: IrrigationPriorityRequest):
-    raw_df = build_feature_row(item.model_dump())
+    temp = float(item.temperature)
+    tmax = temp + 5.5
+    tmin = temp - 5.5
+    rain = float(item.rainfall)
+    hum = float(item.humidity)
+    soil = float(item.effective_soil_wetness)
+    solar = round(0.16 * np.sqrt(max(tmax - tmin, 1.0)) * 28.0, 1)
+    sph = 7.4
+    soc = 0.48
+    ndvi = float(item.ndvi)
+    et0 = float(item.et0)
+    etc = float(item.etc)
+    crop_code = int(crop_map.get("Cotton", 0))
+    stage_code = int(stage_map.get("Reproductive", 1))
+
+    raw_df = pd.DataFrame(
+        [[temp, tmax, tmin, rain, hum, soil, solar, sph, soc, ndvi, et0, etc, crop_code, stage_code]],
+        columns=feature_cols,
+    )
     scaled_df = pd.DataFrame(scaler.transform(raw_df), columns=feature_cols)
     raw_val = float(model_reg.predict(scaled_df)[0])
     priority_index = round(float(np.clip(raw_val, 0.0, 100.0)), 1)
@@ -828,11 +872,17 @@ def get_districts():
 
 @app.get("/api/district-profile")
 def get_district_profile(district: str, state: str = None):
-    c_dt = clean_name(district)
+    c_dt = ""
+    for ch in str(district).lower().replace("&", "and"):
+        if ch.isalnum():
+            c_dt = c_dt + ch
     target_row = None
 
     if state:
-        c_st = clean_name(state)
+        c_st = ""
+        for ch in str(state).lower().replace("&", "and"):
+            if ch.isalnum():
+                c_st = c_st + ch
         target_row = district_agri_index.get((c_st, c_dt))
         if target_row is None:
             for key, val in district_agri_index.items():
@@ -860,45 +910,27 @@ def get_district_profile(district: str, state: str = None):
             "state": state,
         }
 
-    rain = 0.0
-    if pd.notna(target_row["Rainfall"]):
-        rain = float(target_row["Rainfall"])
-
-    temp = 30.0
-    if pd.notna(target_row["Temperature"]):
-        temp = float(target_row["Temperature"])
-
-    hum = 50.0
-    if pd.notna(target_row["Humidity"]):
-        hum = float(target_row["Humidity"])
-
-    soil_m = 0.38
-    if pd.notna(target_row["Soil_Moisture"]):
-        soil_m = float(target_row["Soil_Moisture"])
-
-    irrig_cov = 45.0
-    if pd.notna(target_row["Irrigation_Coverage"]):
-        irrig_cov = float(target_row["Irrigation_Coverage"])
-
-    crop = "Rice"
-    if pd.notna(target_row["Crop"]):
-        crop = str(target_row["Crop"])
-
-    area = None
-    if pd.notna(target_row["Crop_Area"]):
-        area = int(target_row["Crop_Area"])
-
-    prod = None
-    if pd.notna(target_row["Crop_Production"]):
-        prod = int(target_row["Crop_Production"])
-
-    yield_val = None
-    if pd.notna(target_row["Crop_Yield"]):
-        yield_val = float(target_row["Crop_Yield"])
+    rain = float(target_row["Rainfall"])
+    temp = float(target_row["Temperature"])
+    hum = float(target_row["Humidity"])
+    soil_m = float(target_row["Soil_Moisture"])
+    irrig_cov = float(target_row["Irrigation_Coverage"])
+    crop = str(target_row["Crop"])
+    area = int(target_row["Crop_Area"])
+    prod = int(target_row["Crop_Production"])
+    yield_val = float(target_row["Crop_Yield"])
 
     s_ph = 7.4
     s_soc = 0.48
-    soil_pair = (clean_name(target_row["State"]), clean_name(target_row["District"]))
+    pair_st = ""
+    for ch in str(target_row["State"]).lower().replace("&", "and"):
+        if ch.isalnum():
+            pair_st = pair_st + ch
+    pair_dt = ""
+    for ch in str(target_row["District"]).lower().replace("&", "and"):
+        if ch.isalnum():
+            pair_dt = pair_dt + ch
+    soil_pair = (pair_st, pair_dt)
     if soil_pair in master_district_soil:
         s_ph = master_district_soil[soil_pair]["ph"]
         s_soc = master_district_soil[soil_pair]["soc"]
@@ -996,10 +1028,6 @@ def get_all_districts():
     }
 
 
-def get_priority_sort_key(row):
-    return row["irrigation_priority_index"]
-
-
 with open("frontend/data/india_districts_simplified.geojson", "r") as geo_file:
     geo_districts_data = json.load(geo_file)
 with open("frontend/data/portal_data.json", "r") as portal_file:
@@ -1089,7 +1117,13 @@ for i in range(len(district_732_meta)):
         }
     )
 
-ranked_districts.sort(key=get_priority_sort_key, reverse=True)
+for idx in range(1, len(ranked_districts)):
+    key_row = ranked_districts[idx]
+    j = idx - 1
+    while j >= 0 and ranked_districts[j]["irrigation_priority_index"] < key_row["irrigation_priority_index"]:
+        ranked_districts[j + 1] = ranked_districts[j]
+        j -= 1
+    ranked_districts[j + 1] = key_row
 
 high_count = 0
 medium_count = 0
@@ -1243,8 +1277,12 @@ def get_models_evaluation():
 
 @app.get("/api/db/health")
 def get_db_health():
-    db_name = os.getenv("MYSQL_DATABASE", "crop_stress_db")
-    conn, err = get_db_connection()
+    conn = None
+    err = None
+    try:
+        conn = mysql.connector.connect(host=db_host, port=db_port, user=db_user, password=db_password, database=db_name)
+    except mysql.connector.Error as db_err:
+        err = str(db_err)
     if conn is None:
         return {"connected": False, "database": db_name, "error": err}
 
@@ -1269,7 +1307,12 @@ def get_db_health():
 
 @app.get("/api/farmers")
 def list_farmers(search: str = ""):
-    conn, err = get_db_connection()
+    conn = None
+    err = None
+    try:
+        conn = mysql.connector.connect(host=db_host, port=db_port, user=db_user, password=db_password, database=db_name)
+    except mysql.connector.Error as db_err:
+        err = str(db_err)
     if conn is None:
         raise HTTPException(status_code=503, detail=f"MySQL connection error: {err}")
 
@@ -1296,7 +1339,18 @@ def list_farmers(search: str = ""):
 
         rows = cursor.fetchall()
         for row in rows:
-            format_farmer_row(row)
+            if row.get("land_area_acres") is not None:
+                row["land_area_acres"] = float(row["land_area_acres"])
+            else:
+                row["land_area_acres"] = 0.0
+            if row.get("created_at"):
+                row["created_at"] = row["created_at"].strftime("%Y-%m-%d %H:%M")
+            else:
+                row["created_at"] = ""
+            if row.get("updated_at"):
+                row["updated_at"] = row["updated_at"].strftime("%Y-%m-%d %H:%M")
+            else:
+                row["updated_at"] = ""
         return {"status": "success", "total": len(rows), "farmers": rows}
     except mysql.connector.Error as query_err:
         raise HTTPException(status_code=500, detail=str(query_err))
@@ -1310,7 +1364,12 @@ def create_farmer(item: FarmerRequest):
     if not item.farmer_name.strip():
         raise HTTPException(status_code=400, detail="Farmer name is required.")
 
-    conn, err = get_db_connection()
+    conn = None
+    err = None
+    try:
+        conn = mysql.connector.connect(host=db_host, port=db_port, user=db_user, password=db_password, database=db_name)
+    except mysql.connector.Error as db_err:
+        err = str(db_err)
     if conn is None:
         raise HTTPException(status_code=503, detail=f"MySQL connection error: {err}")
 
@@ -1341,7 +1400,18 @@ def create_farmer(item: FarmerRequest):
         cursor.execute("SELECT * FROM farmers WHERE farmer_id = %s", (new_id,))
         row = cursor.fetchone()
         if row:
-            format_farmer_row(row)
+            if row.get("land_area_acres") is not None:
+                row["land_area_acres"] = float(row["land_area_acres"])
+            else:
+                row["land_area_acres"] = 0.0
+            if row.get("created_at"):
+                row["created_at"] = row["created_at"].strftime("%Y-%m-%d %H:%M")
+            else:
+                row["created_at"] = ""
+            if row.get("updated_at"):
+                row["updated_at"] = row["updated_at"].strftime("%Y-%m-%d %H:%M")
+            else:
+                row["updated_at"] = ""
         return {"status": "success", "message": "Farmer saved successfully.", "farmer": row}
     except mysql.connector.Error as query_err:
         conn.rollback()
@@ -1356,7 +1426,12 @@ def update_farmer(farmer_id: int, item: FarmerRequest):
     if not item.farmer_name.strip():
         raise HTTPException(status_code=400, detail="Farmer name is required.")
 
-    conn, err = get_db_connection()
+    conn = None
+    err = None
+    try:
+        conn = mysql.connector.connect(host=db_host, port=db_port, user=db_user, password=db_password, database=db_name)
+    except mysql.connector.Error as db_err:
+        err = str(db_err)
     if conn is None:
         raise HTTPException(status_code=503, detail=f"MySQL connection error: {err}")
 
@@ -1392,7 +1467,18 @@ def update_farmer(farmer_id: int, item: FarmerRequest):
         cursor.execute("SELECT * FROM farmers WHERE farmer_id = %s", (farmer_id,))
         row = cursor.fetchone()
         if row:
-            format_farmer_row(row)
+            if row.get("land_area_acres") is not None:
+                row["land_area_acres"] = float(row["land_area_acres"])
+            else:
+                row["land_area_acres"] = 0.0
+            if row.get("created_at"):
+                row["created_at"] = row["created_at"].strftime("%Y-%m-%d %H:%M")
+            else:
+                row["created_at"] = ""
+            if row.get("updated_at"):
+                row["updated_at"] = row["updated_at"].strftime("%Y-%m-%d %H:%M")
+            else:
+                row["updated_at"] = ""
         return {"status": "success", "message": "Farmer updated successfully.", "farmer": row}
     except HTTPException:
         raise
@@ -1406,7 +1492,12 @@ def update_farmer(farmer_id: int, item: FarmerRequest):
 
 @app.delete("/api/farmers/{farmer_id}")
 def delete_farmer(farmer_id: int):
-    conn, err = get_db_connection()
+    conn = None
+    err = None
+    try:
+        conn = mysql.connector.connect(host=db_host, port=db_port, user=db_user, password=db_password, database=db_name)
+    except mysql.connector.Error as db_err:
+        err = str(db_err)
     if conn is None:
         raise HTTPException(status_code=503, detail=f"MySQL connection error: {err}")
 
@@ -1429,7 +1520,12 @@ def delete_farmer(farmer_id: int):
 
 @app.get("/api/predictions/history")
 def list_prediction_history(farmer_id: Optional[int] = None, search: str = ""):
-    conn, err = get_db_connection()
+    conn = None
+    err = None
+    try:
+        conn = mysql.connector.connect(host=db_host, port=db_port, user=db_user, password=db_password, database=db_name)
+    except mysql.connector.Error as db_err:
+        err = str(db_err)
     if conn is None:
         raise HTTPException(status_code=503, detail=f"MySQL connection error: {err}")
 
@@ -1501,7 +1597,12 @@ def list_prediction_history(farmer_id: Optional[int] = None, search: str = ""):
 
 @app.delete("/api/predictions/{prediction_id}")
 def delete_prediction(prediction_id: int):
-    conn, err = get_db_connection()
+    conn = None
+    err = None
+    try:
+        conn = mysql.connector.connect(host=db_host, port=db_port, user=db_user, password=db_password, database=db_name)
+    except mysql.connector.Error as db_err:
+        err = str(db_err)
     if conn is None:
         raise HTTPException(status_code=503, detail=f"MySQL connection error: {err}")
 

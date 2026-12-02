@@ -3,17 +3,6 @@ import os
 import re
 import pandas as pd
 
-
-def clean_text(text):
-    lowered = text.lower().replace("&", "and")
-    without_and = re.sub(r"\band\b", "", lowered)
-    result = ""
-    for ch in without_and:
-        if ch.isalnum():
-            result = result + ch
-    return result
-
-
 ALIASES = {
     ("sikkim", "gangtok"): ("Sikkim", "East District"),
     ("sikkim", "pakyong"): ("Sikkim", "East District"),
@@ -48,7 +37,18 @@ for feature in geo_json["features"]:
     props = feature["properties"]
     st = props["state"]
     dt = props["district"]
-    map_districts[(clean_text(st), clean_text(dt))] = (st, dt)
+
+    cleaned_st = ""
+    for ch in re.sub(r"\band\b", "", st.lower().replace("&", "and")):
+        if ch.isalnum():
+            cleaned_st = cleaned_st + ch
+
+    cleaned_dt = ""
+    for ch in re.sub(r"\band\b", "", dt.lower().replace("&", "and")):
+        if ch.isalnum():
+            cleaned_dt = cleaned_dt + ch
+
+    map_districts[(cleaned_st, cleaned_dt)] = (st, dt)
 
 existing_records = {}
 if os.path.exists("frontend/data/portal_data.json"):
@@ -59,8 +59,16 @@ portal_records = {}
 unmatched_count = 0
 
 for (state_name, district_name), group in data.groupby(["state", "district"]):
-    cleaned_state = clean_text(state_name)
-    cleaned_district = clean_text(district_name)
+    cleaned_state = ""
+    for ch in re.sub(r"\band\b", "", state_name.lower().replace("&", "and")):
+        if ch.isalnum():
+            cleaned_state = cleaned_state + ch
+
+    cleaned_district = ""
+    for ch in re.sub(r"\band\b", "", district_name.lower().replace("&", "and")):
+        if ch.isalnum():
+            cleaned_district = cleaned_district + ch
+
     pair = (cleaned_state, cleaned_district)
 
     target = None
