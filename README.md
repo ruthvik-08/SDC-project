@@ -6,7 +6,7 @@
 [![MySQL](https://img.shields.io/badge/MySQL-8.0%20CRUD-4479A1.svg)](https://www.mysql.com/)
 [![Kaggle](https://img.shields.io/badge/Kaggle-Notebook%20v5%20Synced-20BEFF.svg)](https://www.kaggle.com/code/ruthvikpasupunuri/crop-stress-and-irrigation-priority-decision-suppo)
 
-**KrishiJal** is an end-to-end **Agricultural Intelligence and Decision Support System** prepared for KMIT SDC-I faculty evaluation. Designed primarily for **Irrigation Officers**, it unifies satellite/meteorological agro-climatic data, trained Scikit-Learn ML models, a MySQL 8.0 relational database, and a 6-module Leaflet + FastAPI portal covering **732 districts across India**.
+**KrishiJal** is an end-to-end **Agricultural Intelligence and Decision Support System**. Designed primarily for **Irrigation Officers**, it unifies satellite/meteorological agro-climatic data, trained Scikit-Learn ML models, a MySQL 8.0 relational database, and a 6-module Leaflet + FastAPI portal covering **732 districts across India**.
 
 ---
 
@@ -120,7 +120,6 @@ SDC-project/
 ├── database/
 │   └── crop_stress_db.sql                # Normalized 6-table MySQL schema
 ├── docs/
-│   ├── KrishiJal_Complete_Project_Explanation.md  # Detailed academic walkthrough (13 sections + Viva Q&A)
 │   └── figures/                          # 8 authentic PNG visualizations from Kaggle Version 5
 ├── frontend/
 │   ├── index.html                        # 6-module Single Page Application
@@ -168,18 +167,6 @@ Key REST endpoints served by FastAPI (`backend/main.py`):
 - **ML Inference:** `POST /predict`, `POST /api/predict/crop-stress`, `POST /api/predict/irrigation-priority`
 - **District Analytics & Benchmarks:** `GET /api/dataset/info`, `GET /api/district-profile`, `GET /api/districts`, `GET /api/districts/all`, `GET /api/coverage-report`, `GET /api/irrigation/priority`, `GET /api/clusters/regions`, `GET /api/models/evaluation`
 - **MySQL CRUD:** `GET/POST /api/farmers`, `PUT/DELETE /api/farmers/{farmer_id}`, `GET /api/predictions/history`, `DELETE /api/predictions/{prediction_id}`
-
----
-
-## KMIT SDC-I 40-Mark Evaluation Alignment
-
-| Evaluation Component | Marks | Project Evidence |
-| :--- | :---: | :--- |
-| **Presentation** | 5 | Problem, objectives, architecture, Kaggle v5 figures, and beginner walkthrough ([Explanation Guide](docs/KrishiJal_Complete_Project_Explanation.md)) |
-| **Code Execution** | 20 | Working FastAPI + 6-module SPA, sequential beginner-readable Python/JS, 7 loaded `.pkl` models, validated APIs & 8-stage test suite |
-| **Database Design** | 5 | Normalized 6-table MySQL 8.0 schema with foreign keys and full CRUD operations (`/api/farmers`, `/api/predictions/history`) |
-| **Stakeholder Usage** | 5 | End-to-end **Irrigation Officer** workflow: map stress monitoring, priority ranking, district comparison, indicator simulation, field records |
-| **Project Innovation** | 5 | 732-district interactive geospatial Choropleth, 14-feature rotary predictor, runtime K-Means + 2D PCA zonation, dark/light theme |
 
 ---
 
