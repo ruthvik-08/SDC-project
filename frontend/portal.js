@@ -1,7 +1,22 @@
+// ============================================================================
+// KRISHIJAL FRONTEND CONTROLLER (frontend/portal.js)
+// ============================================================================
+// Overall Flow:
+//   1. Holds UI state, map layer palettes, and pagination/sorting variables.
+//   2. Initializes Leaflet (#map) and downloads states GeoJSON, 732-district
+//      GeoJSON, and pre-summarized portal_data.json via Promise.all().
+//   3. Connects user interactions (map clicks, predictor knobs, ranking search,
+//      PCA zone pills, farmer CRUD forms) directly to FastAPI endpoints using fetch().
+//   4. Escapes user-entered database fields with escHtml() to prevent XSS.
+//   5. Handles client-side routing (#/, #/map, #/predictor, #/ranking, #/benchmarks,
+//      #/clusters, #/farmers) without full page reloads.
+// ============================================================================
+
+// Thematic map color legends switched by the Layer Dock buttons on #/map.
 var LAYERS = {
   stress: {
     name: "Crop Stress",
-    cat: ["#48A66A", "#E9BD45", "#EF873D", "#D94740"],
+    cat: ["#48A66A", "#E9BD45", "#EF873D", "#D94740"], // Low -> Moderate -> High -> Severe
     labels: ["Low", "Moderate", "High", "Severe"]
   },
   ipi: {
@@ -20,6 +35,8 @@ var LAYERS = {
   }
 };
 
+// Basemap tile servers (Esri World Imagery for Satellite; OpenStreetMap for Dark & Light).
+// Dark appearance applies a CSS invert/grayscale filter over OpenStreetMap tiles in portal.css.
 var BASEMAP_CONFIG = {
   satellite: {
     name: "Satellite",
@@ -47,32 +64,34 @@ var BASEMAP_CONFIG = {
   }
 };
 
+// --- Global Geospatial Map State ---
 var currentBasemap = "dark";
 var baseTileLayer = null;
-var layer = "stress";
-var DATA = {};
+var layer = "stress";                   // Active map metric layer ("stress" | "ipi" | "wet")
+var DATA = {};                          // Lookup loaded from frontend/data/portal_data.json
 var statesGeo = null;
 var distsGeo = null;
 var stateLayer = null;
 var distLayer = null;
-var riskPulseLayerGroup = L.layerGroup();
-var current = null;
-var selected = null;
+var riskPulseLayerGroup = L.layerGroup(); // Holds animated pulse dots on high-urgency districts
+var current = null;                     // Active drilled-down State name (null when viewing All India)
+var selected = null;                    // Active clicked District properties object
 var selectedDistrictLayer = null;
-var districtMap = {};
-var stateBounds = {};
+var districtMap = {};                   // Maps "cleanstate|cleandistrict" -> Leaflet polygon layer
+var stateBounds = {};                   // Maps clean state key -> Leaflet bounding box for zooming
 var stateList = [];
 var stateCounts = {};
-var stateSummaries = {};
-var districtMlCache = {};
-var lastGenieOrigin = null;
+var stateSummaries = {};                // Aggregated State KPIs shown when a State is selected
+var districtMlCache = {};               // Caches POST /predict map responses so revisiting a district is instant
+var lastGenieOrigin = null;             // Remembers clicked home card for Genie close animation
 var highlightStateBorders = true;
 var hoveredState = null;
 
-var stateDistrictsList = {};
-var latestPrediction = null;
+// --- Shared Lookup & Table Pagination/Sorting State ---
+var stateDistrictsList = {};            // Maps formatted State -> sorted list of Districts (shared by Predictor & Farmers)
+var latestPrediction = null;            // Stores last Predictor result for "View & Highlight District on India Map"
 
-var allPriorityList = [];
+var allPriorityList = [];               // Populated by GET /api/irrigation/priority
 var currentRankCategory = "ALL";
 var priorityPage = 1;
 var priorityPageSize = 50;
@@ -80,7 +99,7 @@ var prioritySortKey = "rank";
 var prioritySortAsc = true;
 var currentFilteredPriority = [];
 
-var allClustersList = [];
+var allClustersList = [];               // Populated by GET /api/clusters/regions
 var clustersSummaryMeta = {};
 var currentClusterZone = "ALL";
 var clustersPage = 1;
@@ -89,6 +108,7 @@ var clustersSortKey = "district";
 var clustersSortAsc = true;
 var currentFilteredClusters = [];
 
+// Zone colors matching both the 2D PCA plot and cluster cards (Zones 0..3).
 var clusterColorMap = {
   0: "#d9784f",
   1: "#0f766e",
@@ -96,13 +116,14 @@ var clusterColorMap = {
   3: "#2e9e5b"
 };
 
-var allFarmersList = [];
+var allFarmersList = [];                // Populated by GET /api/farmers (MySQL crop_stress_db)
 var currentFilteredFarmers = [];
 var farmersPage = 1;
-var farmersPageSize = 10;
-var allHistoryList = [];
-var cachedEvaluationData = null;
+var farmersPageSize = 10;               // Keeps Farmer directory short (10/page) instead of long scrolling
+var allHistoryList = [];                // Populated by GET /api/predictions/history
+var cachedEvaluationData = null;        // Cached Kaggle benchmarks from GET /api/models/evaluation
 
+// Descriptor list used by initModuleDocks() to append a 6-card switcher bar below subviews.
 var PORTAL_MODULES = [
   { hash: "#/map", label: "Geospatial Map", kicker: "Flagship Module" },
   { hash: "#/predictor", label: "Predictor", kicker: "ML Inference" },
@@ -112,15 +133,23 @@ var PORTAL_MODULES = [
   { hash: "#/farmers", label: "Farmer Records", kicker: "MySQL Database" }
 ];
 
+// Create the Leaflet map centered over India ([22.8 N, 84.5 E], zoom 4.5).
 var map = L.map("map", { zoomControl: false, zoomSnap: 0.25, preferCanvas: false }).setView([22.8, 84.5], 4.5);
 riskPulseLayerGroup.addTo(map);
 
+// Dedicated high z-index non-clickable pane so orange State borders always crisp above districts.
 if (!map.getPane("stateBoundariesPane")) {
   var statePane = map.createPane("stateBoundariesPane");
   statePane.style.zIndex = "650";
   statePane.style.pointerEvents = "none";
 }
 
+// ----------------------------------------------------------------------------
+// SECTION 1: SHARED NORMALIZATION, COLOR & SECURITY HELPERS
+// ----------------------------------------------------------------------------
+
+// Normalize state/district strings identically to Python backend/main.py:
+// lowercases, replaces "&" with "and", strips spaces/symbols so GeoJSON & CSV always match.
 function normState(s) {
   var text = s || "";
   var cleaned = text.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
@@ -130,6 +159,7 @@ function normState(s) {
   return cleaned;
 }
 
+// Convert ALL-CAPS GeoJSON state strings into clean readable Title Case for dropdowns.
 function formatStateName(s) {
   if (!s) return "";
   if (s.toUpperCase() === "JAMMU & KASHMIR" || s.toLowerCase() === "jammu and kashmir") {
@@ -180,6 +210,7 @@ function getPriorityScoreColor(score) {
   return "var(--green)";
 }
 
+// Selects an <option> inside a <select> box ignoring uppercase/lowercase differences.
 function selectOptionCaseInsensitive(selectEl, targetText) {
   if (!selectEl || !targetText) return false;
   var lowered = targetText.toLowerCase();
@@ -192,6 +223,7 @@ function selectOptionCaseInsensitive(selectEl, targetText) {
   return false;
 }
 
+// Smooth cubic ease-out number counter animation used on KPI cards and accuracy figures.
 function animateNumber(el, start, end, duration, decimals, suffix) {
   if (!el) return;
   decimals = decimals || 0;
@@ -212,6 +244,8 @@ function animateNumber(el, start, end, duration, decimals, suffix) {
   requestAnimationFrame(step);
 }
 
+// Security helper: escapes HTML special characters (<, >, &, quotes) before inserting
+// MySQL text like farmer_name or village into innerHTML to block XSS injection.
 function escHtml(str) {
   if (str === null || str === undefined) return "";
   return String(str)
@@ -222,6 +256,7 @@ function escHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+// Switches underlying tile imagery (Satellite / Dark / Light), updates #app styling, and recolors overlays.
 function setBasemap(styleKey) {
   if (!BASEMAP_CONFIG[styleKey]) return;
   currentBasemap = styleKey;
@@ -273,6 +308,8 @@ function setBasemap(styleKey) {
 
 setBasemap("dark");
 
+// Finds agricultural metrics in DATA (portal_data.json) for a GeoJSON polygon feature.
+// Tries exact "State|District" match first, then falls back to normalized partial match.
 function dataFor(p) {
   if (!p) return null;
   var exactKey = p.state + "|" + p.district;
@@ -541,6 +578,15 @@ function hideMapTooltip() {
   tooltipEl.setAttribute("aria-hidden", "true");
 }
 
+// ----------------------------------------------------------------------------
+// SECTION 2: GEOSPATIAL MAP RENDERING, TOOLTIPS & LIVE ML INTELLIGENCE (#/map)
+// ----------------------------------------------------------------------------
+
+// Renders detailed summary panel inside the right sidebar (#info) depending on zoom state:
+//   1) p is null & no State selected -> All-India Overview KPIs
+//   2) p is null & State selected    -> State Summary KPIs (districts count, avg priority, crop)
+//   3) p is a District               -> District Intelligence Panel combining portal_data, Ranking,
+//                                       K-Means zone, Jun-Nov chart, & live POST /predict probabilities.
 function showInfo(d, p, mlRes) {
   var el = document.getElementById("info");
   if (!el) return;
@@ -777,6 +823,9 @@ function showInfo(d, p, mlRes) {
   renderDynamicLegend();
 }
 
+// Fetches live Random Forest predictions & class probabilities from POST /predict
+// when a user clicks a district on #/map. Sets save_history=false so browsing the map
+// does not fill MySQL with inspection rows, and caches responses in districtMlCache.
 function fetchDistrictMlIntelligence(props, d) {
   if (!d || !props) return;
   var cacheKey = normState(props.state) + "|" + normState(props.district);
@@ -794,6 +843,7 @@ function fetchDistrictMlIntelligence(props, d) {
     loadWrap.classList.add("on");
   }
 
+  // Pack baseline weather, soil wetness, NDVI, and dominant crop into JSON body for FastAPI.
   var payload = {
     state: formatStateName(props.state),
     district: props.district,
@@ -807,6 +857,7 @@ function fetchDistrictMlIntelligence(props, d) {
     save_history: false
   };
 
+  // Send JSON payload over HTTP POST to /predict -> FastAPI scales inputs -> runs RF -> returns JSON.
   fetch("/predict", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -828,6 +879,8 @@ function fetchDistrictMlIntelligence(props, d) {
     });
 }
 
+// Navigates from a district's Intelligence Panel ("Open in Predictor") straight into #/predictor
+// and automatically selects the same State & District to pre-fill rotary knobs.
 window.openDistrictInPredictor = function(st, dt) {
   location.hash = "#/predictor";
   setTimeout(function() {
@@ -845,6 +898,7 @@ window.openDistrictInPredictor = function(st, dt) {
   }, 120);
 };
 
+// Reserves right padding (370px on desktop) so flyToBounds() centers districts clear of the sidebar.
 function getFitBoundsOptions(maxZoomLimit) {
   if (window.innerWidth > 900) {
     return {
@@ -862,6 +916,8 @@ function getFitBoundsOptions(maxZoomLimit) {
   };
 }
 
+// Highlights a clicked or searched district polygon, zooms camera smoothly, updates breadcrumbs,
+// renders cached stats immediately, and fetches live Random Forest probabilities from backend.
 function selectDistrict(props, ly, skipFly) {
   if (!props || !ly) return;
   var parentState = formatStateName(props.state);
@@ -918,6 +974,8 @@ window.backToParentState = function() {
   filterByState(current);
 };
 
+// Zooms map to a chosen State ("Telangana") or resets camera back to All India ("ALL"),
+// dimming outside districts so the Officer focuses cleanly on the active jurisdiction.
 function filterByState(stName) {
   if (selectedDistrictLayer && distLayer) {
     if (selectedDistrictLayer._path) {
@@ -964,6 +1022,8 @@ function filterByState(stName) {
   showInfo(null, null);
 }
 
+// Places animated circular pulse markers on the highest-risk districts visible in the
+// current view (top 15 nationally, or up to 40 inside a drilled-down State).
 function updateRiskPulseMarkers() {
   if (!riskPulseLayerGroup || !distsGeo) return;
   riskPulseLayerGroup.clearLayers();
@@ -1123,6 +1183,13 @@ function handleSearch(val) {
   }
 }
 
+// ----------------------------------------------------------------------------
+// SECTION 3: PREDICTOR ROTARY KNOBS, AUTO-FILL & POST /predict (#/predictor)
+// ----------------------------------------------------------------------------
+
+// Updates one rotary dial's SVG stroke arc, pointer needle angle, readout text,
+// and synchronized numeric input box based on a clamped/stepped input value.
+// Geometry: 270° gauge sweep from -135° (min) to +135° (max), arc length = 216.77px.
 function setKnobValue(el, val, updateInput) {
   var id = el.getAttribute("data-id");
   var min = parseFloat(el.getAttribute("data-min"));
@@ -1177,6 +1244,9 @@ function setKnobById(id, val) {
   }
 }
 
+// Calls FastAPI GET /api/district-profile?state=...&district=... when the Officer picks
+// a district, displays verified LGD/APY/climate card values, and moves all 6 rotary dials
+// cleanly to that district's baseline conditions.
 function loadDistrictProfile(state, district) {
   if (!district) return;
   var url = "/api/district-profile?state=" + encodeURIComponent(state) + "&district=" + encodeURIComponent(district);
@@ -1266,6 +1336,8 @@ function updateDistrictsForSelectedState() {
   }
 }
 
+// Wires state/district dropdown filters, mouse/touch/wheel/keyboard listeners on all
+// 6 SVG rotary dials, simulation preset chips, farmer auto-fill dropdown, and Predict button.
 function initPredictorForm() {
   var stateSelect = document.getElementById("pred-state");
   var distSelect = document.getElementById("pred-district");
@@ -1500,6 +1572,8 @@ function initPredictorForm() {
   populateFarmerLocationDropdowns();
 }
 
+// Validates all 6 numeric sensor dials, packs 14 features + optional farmer info into JSON,
+// and posts to FastAPI /predict -> scales inputs -> runs Random Forest -> logs to MySQL.
 function runPredictionInference() {
   var btnRun = document.getElementById("btn-run-predict");
   var st = document.getElementById("pred-state").value;
@@ -1580,6 +1654,9 @@ function runPredictionInference() {
     });
 }
 
+// Receives the FastAPI JSON response from /predict and fills all KPI tiles,
+// 4 stress class probability bars, officer advisory card, ET0/ETc/NDVI strip,
+// and MySQL save badge (also refreshes Farmer Records tables when saved=true).
 function renderPredictionResults(res, payload) {
   latestPrediction = { res: res, payload: payload };
 
@@ -1669,6 +1746,8 @@ function renderPredictionResults(res, payload) {
   }
 }
 
+// Switches directly from Predictor (#/predictor) to Map (#/map), finds the exact
+// district polygon, caches the live prediction, and opens its Intelligence Panel.
 function navigatePredictionToMap() {
   if (!latestPrediction) return;
   var payload = latestPrediction.payload;
@@ -1794,6 +1873,12 @@ if (mapLoadWrap) {
   mapLoadWrap.classList.add("on");
 }
 
+// ----------------------------------------------------------------------------
+// SECTION 4: GEOJSON STARTUP DOWNLOAD & POLYGON EVENT BINDINGS
+// ----------------------------------------------------------------------------
+// Fetches the state outlines, 732 district polygons, and pre-built summary JSON
+// together in parallel on initial page load, builds State summaries & search lists,
+// and draws the Leaflet GeoJSON layers inside #map.
 Promise.all([
   fetch("data/india_states_simplified.geojson").then(function(r) { return r.json(); }),
   fetch("data/india_districts_simplified.geojson").then(function(r) { return r.json(); }),
@@ -1987,6 +2072,11 @@ if (btnBackState) btnBackState.onclick = window.backToParentState;
 var crumbStateBtn = document.getElementById("crumb-state");
 if (crumbStateBtn) crumbStateBtn.onclick = window.backToParentState;
 
+// ----------------------------------------------------------------------------
+// SECTION 5: LIGHT / DARK THEME PERSISTENCE & MAP TOOLBAR CONTROLS
+// ----------------------------------------------------------------------------
+
+// Applies "light", "dark", or "light dark" (OS-synced) CSS variables onto <html> and #app.
 function applyColorSchemeState(scheme) {
   var metaEl = document.getElementById("color-scheme-meta");
   if (metaEl) metaEl.content = scheme;
@@ -2091,6 +2181,11 @@ mapSearchEl.onkeydown = function(e) {
   if (e.key === "Enter") handleSearch(this.value);
 };
 
+// ----------------------------------------------------------------------------
+// SECTION 6: TABLE SORTING, PAGINATION, PRIORITY RANKING & CLUSTERS (#/ranking, #/clusters)
+// ----------------------------------------------------------------------------
+
+// Compares two objects alphabetically/numerically by key; used for all sortable table columns.
 function compareRecordsByKey(a, b, key, asc) {
   var valA = a[key];
   var valB = b[key];
@@ -2205,6 +2300,8 @@ function renderPriorityTable() {
   updateTablePagination("priority", total, startIdx + 1, endIdx, priorityPage, priorityPageSize);
 }
 
+// Supports comma-separated multi-district comparison (e.g., "Bikaner, Khammam"),
+// state filter dropdown, and tier tabs (High / Medium / Low Priority) in #/ranking.
 function filterRankings() {
   var search = (document.getElementById("ranking-search").value || "").toLowerCase().trim();
   var state = document.getElementById("ranking-state-filter").value;
@@ -2241,6 +2338,8 @@ function filterRankings() {
   renderPriorityTable();
 }
 
+// Calls GET /api/irrigation/priority (precomputed 732-district list sorted descending by IPI)
+// to render KPI counters, the Top-10 horizontal bar chart, state dropdown, and ranked table.
 function loadPriorityData() {
   fetch("/api/irrigation/priority")
     .then(function(r) { return r.json(); })
@@ -2358,6 +2457,8 @@ function filterClusters() {
   }
 }
 
+// Draws the 732-district 2D PCA SVG scatter plot inside #pca-svg: maps backend (pca_x, pca_y)
+// onto SVG pixel coordinates, colors points by K-Means Cluster Zone (0-3), and wires tooltips.
 function renderPcaScatterPlot(list, pcaVariance) {
   var svg = document.getElementById("pca-svg");
   if (!svg || !list || list.length === 0) return;
@@ -2481,6 +2582,8 @@ function renderPcaScatterPlot(list, pcaVariance) {
   }
 }
 
+// Calls GET /api/clusters/regions to fetch K-Means zone profiles, explained PCA variance,
+// and 2D coordinates for all 732 districts shown in #/clusters.
 function loadClustersData() {
   fetch("/api/clusters/regions")
     .then(function(r) { return r.json(); })
@@ -2518,6 +2621,11 @@ function loadClustersData() {
     });
 }
 
+// ----------------------------------------------------------------------------
+// SECTION 7: SPA HASH ROUTING & MODULE SWITCHER DOCK
+// ----------------------------------------------------------------------------
+
+// Injects the 6-module quick-switcher dock at the bottom of each non-map subview.
 function initModuleDocks() {
   var viewIds = ["view-predictor", "view-ranking", "view-benchmarks", "view-clusters", "view-farmers"];
   for (var i = 0; i < viewIds.length; i++) {
@@ -2564,6 +2672,9 @@ function updateNavIndicator() {
 }
 window.addEventListener("resize", updateNavIndicator);
 
+// Core client-side router triggered on page load and whenever location.hash changes (#/...).
+// Hides all views, shows the matching container (#app or #view-*), fetches fresh data
+// when visiting Ranking/Clusters/Benchmarks/Farmers, and updates navbar highlight.
 function route() {
   hideMapTooltip();
   var hash = location.hash || "#/";
@@ -2641,6 +2752,12 @@ function route() {
   setTimeout(updateNavIndicator, 20);
 }
 
+// ----------------------------------------------------------------------------
+// SECTION 8: FARMER RECORDS CRUD & MYSQL PREDICTION HISTORY (#/farmers)
+// ----------------------------------------------------------------------------
+
+// Populates State & District dropdowns on #/farmers, reusing GeoJSON data or falling
+// back to GET /api/districts/all when Farmer Records is opened directly before the map loads.
 function populateFarmerLocationDropdowns() {
   var stSel = document.getElementById("farmer-state");
   var dtSel = document.getElementById("farmer-district");
@@ -2709,6 +2826,8 @@ function fillFarmerDistrictSelect(stateName, selectedDist) {
   }
 }
 
+// Renders the current page (default 10 rows/page) of filtered MySQL farmer records
+// using escHtml() on all string columns and attaches Predict / Edit / Delete buttons.
 function renderFarmersTable() {
   var tbody = document.getElementById("farmers-tbody");
   if (!tbody) return;
@@ -2771,6 +2890,8 @@ function filterFarmersTable() {
   renderFarmersTable();
 }
 
+// Calls GET /api/farmers, updates Registered Farmers KPI card, fills farmer selectors in
+// both #/predictor and #/farmers, rebuilds state filter options, and renders table page 1.
 function loadFarmersData() {
   fetch("/api/farmers")
     .then(function(r) {
@@ -2843,6 +2964,8 @@ function loadFarmersData() {
     });
 }
 
+// Calls GET /api/predictions/history with search & farmer filters to load the joined
+// 6-table audit log, update High/Severe alert KPIs, and render history rows.
 function loadPredictionHistory() {
   var searchEl = document.getElementById("history-search");
   var filterEl = document.getElementById("history-farmer-filter");
@@ -2920,6 +3043,7 @@ function loadPredictionHistory() {
     });
 }
 
+// Checks MySQL health via GET /api/db/health and reloads both farmers & prediction history.
 function loadDatabasePortalData() {
   var banner = document.getElementById("db-status-banner");
   var dot = document.getElementById("db-status-dot");
@@ -3048,6 +3172,8 @@ function useFarmerInPredictor(farmerId) {
   }, 150);
 }
 
+// Handles Farmer form submit (POST /api/farmers to create, or PUT /api/farmers/{id}
+// to update when editing), search inputs, state dropdown, and 10/25/50/100 pagination.
 function initFarmersView() {
   var form = document.getElementById("farmer-form");
   if (form) {
@@ -3153,6 +3279,12 @@ function initFarmersView() {
   if (hFilter) hFilter.onchange = loadPredictionHistory;
 }
 
+// ----------------------------------------------------------------------------
+// SECTION 9: ML BENCHMARKS & KAGGLE MODEL EVALUATION (#/benchmarks)
+// ----------------------------------------------------------------------------
+
+// Renders Kaggle Version 5 metrics (Accuracy, Weighted F1, R2, MAE, RMSE), classification
+// & regression tables, 4x4 confusion matrix grid, and updates Home card metrics too.
 function renderModelBenchmarks(data, animate) {
   if (!data) return;
   var clfMap = data.classification || {};
@@ -3320,6 +3452,7 @@ function renderModelBenchmarks(data, animate) {
   }
 }
 
+// Calls GET /api/models/evaluation once and caches metrics across route transitions.
 function loadModelBenchmarks(animate) {
   if (cachedEvaluationData) {
     renderModelBenchmarks(cachedEvaluationData, animate);
@@ -3336,6 +3469,10 @@ function loadModelBenchmarks(animate) {
     });
 }
 
+// ----------------------------------------------------------------------------
+// SECTION 10: GLOBAL WINDOW EXPORTS, EVENT BINDINGS, GENIE ANIMATION & STARTUP PRELOAD
+// ----------------------------------------------------------------------------
+// Expose table row button handlers globally so inline onclick="..." attributes work cleanly.
 window.editFarmerRecord = editFarmerRecord;
 window.deleteFarmerRecord = deleteFarmerRecord;
 window.deletePredictionRecord = deletePredictionRecord;
@@ -3492,6 +3629,7 @@ var HASH_SECTION_MAP = {
   "#/farmers": "view-farmers"
 };
 
+// Genie expand/collapse transition when clicking module cards from Home (#/) or returning Home.
 var navCards = document.querySelectorAll(".nav-card[data-target]");
 for (let nc = 0; nc < navCards.length; nc++) {
   let card = navCards[nc];
@@ -3541,6 +3679,8 @@ for (let hl = 0; hl < homeLinks.length; hl++) {
   });
 }
 
+// Bootstrap app on initial page load: wire Farmer view, resolve initial URL hash,
+// position navbar underline, and preload Priority, Clusters, Farmers, and Benchmarks.
 initFarmersView();
 route();
 setTimeout(updateNavIndicator, 80);

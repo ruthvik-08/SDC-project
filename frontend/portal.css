@@ -1,3 +1,11 @@
+/* ============================================================================
+   KRISHIJAL PORTAL STYLESHEET (frontend/portal.css)
+   Defines Light/Dark CSS variables, sticky navbar, Home cards, full-screen
+   Leaflet Geospatial Map chrome, Predictor rotary knobs, PCA scatter chart,
+   tables/pagination, MySQL badges, and mobile responsive media queries.
+   ============================================================================ */
+
+/* 1. Theme Color Palette & Timing Variables (Light Mode default) */
 :root {
   color-scheme: light dark;
   --bg: #fafaf8;
@@ -31,6 +39,7 @@
   --dur-genie: 520ms;
 }
 
+/* Override palette variables automatically when Dark Mode is active via toggleSiteTheme() */
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
 }
@@ -74,6 +83,7 @@ body {
 a { color: inherit; text-decoration: none; }
 .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, Monaco, monospace; }
 
+/* 2. Genie Expand & Collapse Transitions when opening module cards from Home (#/) */
 @keyframes genieExpand {
   0% {
     opacity: 0;
@@ -122,6 +132,7 @@ a { color: inherit; text-decoration: none; }
   will-change: transform, opacity;
 }
 
+/* 3. Sticky Top Navigation Bar, Dark/Light Pill Toggle & Active Slide Indicator */
 nav.top {
   position: sticky; top: 0; z-index: 1100; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px;
   padding: 12px 5vw; background: var(--nav); backdrop-filter: blur(14px); color: #fff;
@@ -246,6 +257,7 @@ nav.top a.nav-link:focus-visible {
   pointer-events: none; box-shadow: 0 0 10px rgba(232, 165, 138, 0.6);
 }
 
+/* 4. Hero Banner & Interactive 6-Card Module Grid (Home Portal #/) */
 .hero {
   min-height: 72vh; display: flex; align-items: center; padding: 64px 5vw; color: #fff;
   background: linear-gradient(120deg, rgba(12, 18, 32, 0.94), rgba(64, 40, 20, 0.8)),
@@ -389,6 +401,7 @@ p.lead { font-size: 17.5px; line-height: 1.62; opacity: 0.94; margin-bottom: 28p
 .card-link span.arrow { display: inline-block; transition: transform 0.25s var(--ease-genie); }
 .nav-card:hover .card-link span.arrow { transform: translateX(6px); }
 
+/* 5. Geospatial Map Viewport (#app), Left Tool Rail, Floating Controls & Intel Drawer */
 #app {
   --geo-bg: #171615;
   --geo-surface: rgba(41, 38, 35, 0.94);
@@ -1159,6 +1172,7 @@ progress.geo-loading-progress {
 .subview { display: none; padding-bottom: 80px; }
 .subview.on { display: block; }
 
+/* 6. Shared Subviews, KPI Strip, Tables, Severity Badges & 4x4 Confusion Matrix */
 .view-header {
   background: var(--card); border-bottom: 1px solid var(--line); padding: 36px 5vw; margin-bottom: 32px;
 }
@@ -1286,6 +1300,8 @@ table.data-table tr:last-child td { border-bottom: none; }
 .takeaway-text h4 { margin: 0 0 4px; font-size: 16px; font-weight: 700; color: var(--acc); }
 .takeaway-text p { margin: 0; font-size: 13.5px; color: var(--ink); line-height: 1.5; }
 
+/* 7. Predictor Workstation Layout & SVG Rotary Knob Gauge Styling
+   Circle circumference = 2 * pi * r(46) = 289.03px; 270° visible arc = 216.77px */
 .predictor-layout {
   display: grid; grid-template-columns: 1fr 1.15fr; gap: 32px; align-items: start;
 }
@@ -1749,6 +1765,7 @@ table.data-table tr:last-child td { border-bottom: none; }
   font-weight: 600;
 }
 
+/* 8. Table Column Sort Arrows & Pagination Controls */
 th.sortable { cursor: pointer; user-select: none; position: relative; transition: color var(--dur-fast); }
 th.sortable:hover { color: var(--acc); }
 th.sortable .sort-icon { font-size: 11px; margin-left: 4px; opacity: 0.6; display: inline-block; }
@@ -1774,6 +1791,7 @@ th.sortable.desc .sort-icon { opacity: 1; color: var(--acc); transform: translat
   color: var(--ink); font-size: 12px; font-family: inherit; cursor: pointer;
 }
 
+/* 9. 2D PCA Clusters SVG Scatter Chart & Tooltip */
 .pca-card {
   background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px;
   margin-bottom: 32px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); position: relative;
@@ -1824,6 +1842,7 @@ th.sortable.desc .sort-icon { opacity: 1; color: var(--acc); transform: translat
 .pca-legend-item { display: flex; align-items: center; gap: 6px; }
 .pca-legend-swatch { width: 10px; height: 10px; border-radius: 50%; }
 
+/* Responsive Tablet & Mobile Layout Rules */
 @media (max-width: 900px) {
   .predictor-layout { grid-template-columns: 1fr; }
 }
@@ -1889,6 +1908,7 @@ th.sortable.desc .sort-icon { opacity: 1; color: var(--acc); transform: translat
   .hero-btns { grid-template-columns: 1fr; }
 }
 
+/* 10. MySQL Database Status Banner, Farmer CRUD Action Buttons & Bottom Module Dock */
 .db-status-banner {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
   padding: 14px 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--card);

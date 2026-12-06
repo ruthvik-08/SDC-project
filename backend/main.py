@@ -1,3 +1,23 @@
+# ==============================================================================
+# KRISHIJAL BACKEND API SERVER (backend/main.py, symlinked by main.py)
+# ==============================================================================
+# Overall Architecture & Flow:
+#   1. Startup Phase (runs once when Uvicorn starts the server):
+#      - Loads MySQL credentials safely from .env using python-dotenv.
+#      - Reads master agricultural data (krishijal_master_dataset.csv) and
+#        builds fast lookup dictionaries for all Indian districts & soil chemistry.
+#      - Loads pre-trained Scikit-Learn models & scaler (.pkl files) with joblib.
+#      - Fits lightweight runtime baseline models (KNN, Polynomial Regression)
+#        plus pre-computes 732-district Priority Ranking & K-Means/PCA Clusters.
+#   2. Request Phase (runs every time the browser, Swagger UI, or Postman calls API):
+#      - Validates JSON inputs using Pydantic BaseModel schemas.
+#      - Scales inputs with the exact StandardScaler used during training.
+#      - Runs Random Forest Classification (stress) & Regression (priority index).
+#      - Optionally saves predictions and farmer CRUD changes into MySQL 8.0.
+#   3. Static Hosting:
+#      - Mounts the frontend/ folder at /app so HTML/CSS/JS load from one origin.
+# ==============================================================================
+
 import os
 import json
 from typing import Optional
@@ -17,8 +37,11 @@ from sklearn.linear_model import LinearRegression
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 
+# Load secret environment variables (such as MYSQL_PASSWORD) from local .env file
+# so database credentials are never hardcoded or committed to GitHub.
 load_dotenv()
 
+# Read MySQL connection settings with sensible local defaults for student laptops.
 db_host = os.getenv("MYSQL_HOST", "127.0.0.1")
 db_port = int(os.getenv("MYSQL_PORT", "3306"))
 db_user = os.getenv("MYSQL_USER", "root")
@@ -26,8 +49,16 @@ db_password = os.getenv("MYSQL_PASSWORD", "")
 db_name = os.getenv("MYSQL_DATABASE", "crop_stress_db")
 
 
+# ------------------------------------------------------------------------------
+# SECTION 1: MASTER DATASET LOADING & DISTRICT LOOKUP INDEXING
+# ------------------------------------------------------------------------------
+# Input: data/processed/krishijal_master_dataset.csv (7,386 rows across daily,
+# monthly, and district_baseline granularities covering Indian States/UTs).
 df_master = pd.read_csv("data/processed/krishijal_master_dataset.csv")
 
+# Extract the 732 static district baseline rows and standardize column names
+# used by /api/district-profile, /api/coverage-report, and /api/districts/all.
+# Note: daily rainfall (mm/day) is multiplied by 365.0 to display annual rainfall (mm/year).
 df_dist_base = df_master[df_master["granularity"] == "district_baseline"].copy()
 df_india_agri = pd.DataFrame(
     {
@@ -50,6 +81,9 @@ df_india_agri = pd.DataFrame(
     }
 )
 
+# Build fast O(1) dictionary lookups indexed by both (clean_state, clean_district)
+# and clean_district alone. We strip spaces/punctuation and replace "&" with "and"
+# so minor spelling differences between frontend GeoJSON and CSV still match.
 district_agri_index = {}
 for _, row in df_india_agri.iterrows():
     c_state = ""
@@ -64,6 +98,8 @@ for _, row in df_india_agri.iterrows():
     district_agri_index[(c_state, c_dist)] = row_dict
     district_agri_index[c_dist] = row_dict
 
+# Build a secondary lookup holding soil chemistry (soil pH and organic carbon)
+# for each (State, District) so /api/district-profile returns complete soil data.
 master_district_soil = {}
 for (st, dt), grp in df_master.groupby(["state", "district"]):
     ph_val = round(float(grp["soil_ph"].iloc[0]), 1)
@@ -78,15 +114,23 @@ for (st, dt), grp in df_master.groupby(["state", "district"]):
             c_dt_key = c_dt_key + ch
     master_district_soil[(c_st_key, c_dt_key)] = {"ph": ph_val, "soc": soc_val}
 
+# ------------------------------------------------------------------------------
+# SECTION 2: MACHINE LEARNING MODEL LOADING & FEATURE ENCODING
+# ------------------------------------------------------------------------------
+# Load the 7 pre-trained Scikit-Learn artifacts exported from Kaggle Notebook Version 5.
+# Keeping them pre-loaded at server startup ensures millisecond API predictions.
 model_dir = "models/saved_models/"
-scaler = joblib.load(model_dir + "feature_scaler.pkl")
-model_rf = joblib.load(model_dir + "crop_stress_classifier.pkl")
-model_reg = joblib.load(model_dir + "irrigation_priority_regressor.pkl")
-model_dt = joblib.load(model_dir + "crop_stress_decision_tree.pkl")
-model_logreg = joblib.load(model_dir + "crop_stress_logistic_regression.pkl")
-model_reg_dt = joblib.load(model_dir + "irrigation_decision_tree.pkl")
-model_reg_lin = joblib.load(model_dir + "irrigation_linear_regression.pkl")
+scaler = joblib.load(model_dir + "feature_scaler.pkl")                       # StandardScaler fitted on 14 training features
+model_rf = joblib.load(model_dir + "crop_stress_classifier.pkl")             # Tuned Random Forest Classifier (99.55% accuracy)
+model_reg = joblib.load(model_dir + "irrigation_priority_regressor.pkl")     # Random Forest Regressor (R2 = 0.9952)
+model_dt = joblib.load(model_dir + "crop_stress_decision_tree.pkl")          # Baseline Decision Tree Classifier
+model_logreg = joblib.load(model_dir + "crop_stress_logistic_regression.pkl")# Baseline Logistic Regression Classifier
+model_reg_dt = joblib.load(model_dir + "irrigation_decision_tree.pkl")       # Baseline Decision Tree Regressor
+model_reg_lin = joblib.load(model_dir + "irrigation_linear_regression.pkl")  # Baseline Linear Regression
 
+# Convert crop names and crop growth stages into numbers (0, 1, 2, ...) in
+# alphabetical sorted order — this exactly mirrors Scikit-Learn's LabelEncoder
+# used in Kaggle so live API inputs encode identically to training data.
 crop_categories = sorted(df_master["crop_type"].dropna().unique().tolist())
 stage_categories = sorted(df_master["growth_stage"].dropna().unique().tolist())
 
@@ -101,6 +145,8 @@ for idx, name in enumerate(stage_categories):
 df_master["crop_code"] = df_master["crop_type"].map(crop_map).fillna(0).astype(int)
 df_master["stage_code"] = df_master["growth_stage"].map(stage_map).fillna(1).astype(int)
 
+# Exact ordered list of 14 physical and crop features expected by feature_scaler.pkl
+# and every classification/regression model. Column order must never change!
 feature_cols = [
     "temperature",
     "temp_max",
@@ -118,11 +164,16 @@ feature_cols = [
     "stage_code",
 ]
 
+# Scale the historical observations once using the saved StandardScaler (no refitting)
+# so runtime simulation models receive standardized inputs on the same scale.
 X_train = df_master[feature_cols]
 X_train_scaled = pd.DataFrame(scaler.transform(X_train), columns=feature_cols)
 
+# Fit lightweight simulation models used by /api/predict/crop-stress and tests:
+# 1) K-Nearest Neighbors classifier (k=5) when the user switches simulation model to KNN.
 model_knn = KNeighborsClassifier(n_neighbors=5).fit(X_train_scaled, df_master["stress_level_code"])
 
+# 2) Degree-2 Polynomial Regression pipeline estimating Priority Index non-linearly.
 model_poly_priority = Pipeline(
     [
         ("poly", PolynomialFeatures(degree=2)),
@@ -130,6 +181,7 @@ model_poly_priority = Pipeline(
     ]
 ).fit(X_train_scaled, df_master["irrigation_priority_index"])
 
+# 3) Degree-2 Polynomial Regression pipeline predicting daily water deficit (mm/day).
 model_poly_deficit = Pipeline(
     [
         ("poly", PolynomialFeatures(degree=2)),
@@ -137,8 +189,10 @@ model_poly_deficit = Pipeline(
     ]
 ).fit(X_train_scaled, df_master["water_deficit"])
 
+# Maps numeric classifier output (0-3) back into human-readable stress levels.
 stress_label_map = {0: "Low", 1: "Moderate", 2: "High", 3: "Severe"}
 
+# Metadata profiles describing the 4 India-wide agro-climatic K-Means clusters (k=4).
 zone_profiles = {
     0: {
         "name": "Cool Mountain & High-Altitude Zone",
@@ -166,12 +220,18 @@ zone_profiles = {
     },
 }
 
+# ------------------------------------------------------------------------------
+# SECTION 3: FASTAPI APPLICATION & CORS CONFIGURATION
+# ------------------------------------------------------------------------------
+# Initialize the FastAPI web app and expose automatic Swagger docs at /docs.
 app = FastAPI(
     title="KrishiJal - All-India Crop Stress & Irrigation Priority System",
     description="Decision support system enabling Irrigation Officers to monitor crop water stress, prioritize district water allocation, and manage field records across Indian agro-climatic zones.",
     version="2.2.0",
 )
 
+# Enable Cross-Origin Resource Sharing (CORS) so browser fetch() calls from the
+# portal UI, localhost tools, or external API testers work cleanly without blocks.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -181,6 +241,13 @@ app.add_middleware(
 )
 
 
+# ------------------------------------------------------------------------------
+# SECTION 4: PYDANTIC INPUT VALIDATION SCHEMAS
+# ------------------------------------------------------------------------------
+# Pydantic checks incoming JSON fields and data types automatically. If a client
+# sends text where a number is expected, FastAPI returns HTTP 422 before our code runs.
+
+# Main prediction payload used by frontend Predictor (#/predictor) and Map click (#/map).
 class PredictRequest(BaseModel):
     temperature: float = 30.0
     rainfall: float = 0.0
@@ -206,9 +273,10 @@ class PredictRequest(BaseModel):
     farmer_name: Optional[str] = None
     farmer_phone: Optional[str] = ""
     farmer_village: Optional[str] = ""
-    save_history: Optional[bool] = True
+    save_history: Optional[bool] = True  # Set False on read-only Map clicks so MySQL is not spammed
 
 
+# Request payload for comparing different classification models (RF, DT, LogReg, KNN).
 class CropStressSimRequest(BaseModel):
     temperature: float = 32.5
     temperature_c: float = 32.5
@@ -228,6 +296,7 @@ class CropStressSimRequest(BaseModel):
     selected_model: str = "Random Forest"
 
 
+# Request payload for direct Irrigation Priority regression API calls.
 class IrrigationPriorityRequest(BaseModel):
     temperature: float = 30.0
     rainfall: float = 0.0
@@ -240,6 +309,7 @@ class IrrigationPriorityRequest(BaseModel):
     etc: float = 5.20
 
 
+# Request payload for Creating (POST) and Updating (PUT) farmer records in MySQL.
 class FarmerRequest(BaseModel):
     farmer_name: str
     phone: Optional[str] = ""
@@ -251,6 +321,7 @@ class FarmerRequest(BaseModel):
     land_area_acres: Optional[float] = 2.5
 
 
+# Pre-built metadata dictionary returned by GET / (API directory & coverage counts).
 root_response = {
     "project": "Crop Stress and Irrigation Priority Decision Support System (KrishiJal)",
     "project_name": "KrishiJal Decision Support System",
@@ -291,11 +362,13 @@ root_response = {
 }
 
 
+# Endpoint 1: GET / -> Returns project summary, available API routes, and dataset coverage.
 @app.get("/")
 def get_root():
     return root_response
 
 
+# Verify that essential ML models and scaler loaded into RAM cleanly on server boot.
 if model_rf is not None and model_reg is not None and scaler is not None:
     overall_health_status = "healthy"
 else:
@@ -326,22 +399,36 @@ health_response = {
 }
 
 
+# Endpoint 2: GET /health -> Used by Render health checks and monitoring scripts
+# to verify the API server is alive and all 7 .pkl files loaded successfully.
 @app.get("/health")
 def get_health():
     return health_response
 
 
+# ------------------------------------------------------------------------------
+# ENDPOINT 3: POST /predict (PRIMARY ML INFERENCE + MYSQL AUTO-LOGGING)
+# ------------------------------------------------------------------------------
+# Connected frontend actions:
+#   - Clicking "Predict" in the Predictor view (#/predictor -> runPredictionInference)
+#   - Clicking a district on the Geospatial Map (#/map -> fetchDistrictMlIntelligence,
+#     which sets save_history=False so map browsing does not insert duplicate DB rows).
+# Input: PredictRequest JSON (weather, soil, crop, optional location/farmer info).
+# Output: Crop stress class + 4 probabilities, Irrigation Priority Index (0-100),
+#         recommended water depth, ET0/ETc/NDVI, daily deficit, and DB save receipt.
 @app.post("/predict")
 def predict(item: PredictRequest):
+    # Step A: Normalize primary weather & soil inputs and compute missing agronomic
+    # features using FAO-56 / Hargreaves formulas so even minimal 4-feature calls succeed.
     temp = float(item.temperature)
     if item.temp_max is not None:
         tmax = float(item.temp_max)
     else:
-        tmax = temp + 5.5
+        tmax = temp + 5.5  # Default diurnal upper range if caller omits temp_max
     if item.temp_min is not None:
         tmin = float(item.temp_min)
     else:
-        tmin = temp - 5.5
+        tmin = temp - 5.5  # Default diurnal lower range if caller omits temp_min
     rain = float(item.rainfall)
     hum = float(item.humidity)
     soil = float(item.effective_soil_wetness)
@@ -349,6 +436,7 @@ def predict(item: PredictRequest):
     if item.solar_radiation is not None:
         solar = float(item.solar_radiation)
     else:
+        # Estimate solar radiation from day-night temperature spread (Hargreaves formula)
         solar = round(0.16 * np.sqrt(max(tmax - tmin, 1.0)) * 28.0, 1)
     if item.soil_ph is not None:
         sph = float(item.soil_ph)
@@ -361,16 +449,21 @@ def predict(item: PredictRequest):
     if item.et0 is not None:
         et0 = float(item.et0)
     else:
+        # Reference Evapotranspiration ET0 (mm/day): measures atmospheric drying power
         et0 = round(0.0023 * (temp + 17.8) * np.sqrt(max(tmax - tmin, 1.0)) * 14.5, 2)
     if item.etc is not None:
         etc = float(item.etc)
     else:
+        # Crop Evapotranspiration ETc (mm/day): applies standard Kc=1.10 mid-season crop factor
         etc = round(et0 * 1.10, 2)
     if item.ndvi is not None:
         ndvi = float(item.ndvi)
     else:
+        # Estimate vegetation greenness index (NDVI clamped cleanly between 0.15 and 0.88)
         ndvi = round(float(np.clip(0.55 + (soil * 0.20), 0.15, 0.88)), 3)
 
+    # Convert crop name & growth stage text into the numeric LabelEncoder codes
+    # expected by the trained models (default Cotton=0, Reproductive=1 if unknown).
     if item.crop_code is not None:
         crop_code = int(item.crop_code)
     else:
@@ -382,20 +475,25 @@ def predict(item: PredictRequest):
         stage_name = item.growth_stage or "Reproductive"
         stage_code = int(stage_map.get(stage_name, 1))
 
+    # Step B: Build a single-row 14-column DataFrame matching training column names
+    # and apply scaler.transform() so all features sit on standardized Z-score units.
     raw_df = pd.DataFrame(
         [[temp, tmax, tmin, rain, hum, soil, solar, sph, soc, ndvi, et0, etc, crop_code, stage_code]],
         columns=feature_cols,
     )
     scaled_df = pd.DataFrame(scaler.transform(raw_df), columns=feature_cols)
 
-    stress_code = int(model_rf.predict(scaled_df)[0])
-    raw_priority = float(model_reg.predict(scaled_df)[0])
-    priority_index = round(float(np.clip(raw_priority, 0.0, 100.0)), 1)
+    # Step C: Run inference with both pre-trained Random Forest models (.pkl).
+    stress_code = int(model_rf.predict(scaled_df)[0])         # Returns 0, 1, 2, or 3
+    raw_priority = float(model_reg.predict(scaled_df)[0])     # Returns continuous urgency score
+    priority_index = round(float(np.clip(raw_priority, 0.0, 100.0)), 1)  # Clamp into valid [0, 100] range
 
     etc_val = float(raw_df["etc"].iloc[0])
     rain_val = float(raw_df["rainfall"].iloc[0])
     soil_val = float(raw_df["effective_soil_wetness"].iloc[0])
 
+    # Extract per-class vote probabilities from the 100 Random Forest decision trees
+    # so the frontend can plot Low / Moderate / High / Severe confidence bars.
     stress_probs = {}
     if hasattr(model_rf, "predict_proba"):
         prob_array = model_rf.predict_proba(scaled_df)[0]
@@ -403,6 +501,7 @@ def predict(item: PredictRequest):
             label = stress_label_map.get(idx, str(idx))
             stress_probs[label] = round(float(prob), 4)
 
+    # Step D: Translate numerical Priority Index into actionable Irrigation Officer thresholds.
     if priority_index >= 60.0:
         priority_category = "Critical Priority"
         recommended_depth = "45–55 mm"
@@ -424,6 +523,7 @@ def predict(item: PredictRequest):
         condition_summary = "Optimal conditions, crop is healthy."
         advisory = "ADEQUATE: Moisture levels optimal. Continue standard crop monitoring."
 
+    # Daily water deficit = Crop water demand (ETc) minus available rain & root-zone moisture.
     daily_deficit = max(0.0, round(etc_val - (rain_val + soil_val * etc_val), 2))
     stress_label = stress_label_map.get(stress_code, "Moderate")
 
@@ -432,6 +532,8 @@ def predict(item: PredictRequest):
     db_saved = False
     db_msg = "Read-only map intelligence lookup"
 
+    # Step E: Persist this assessment across our normalized MySQL tables unless save_history=False.
+    # If MySQL is offline (e.g., Render free tier), prediction output still returns cleanly.
     if item.save_history is not False:
         conn = None
         err = None
@@ -456,6 +558,7 @@ def predict(item: PredictRequest):
                 crop_val = (item.crop_type or "Cotton").strip() or "Cotton"
                 stage_val = (item.growth_stage or "Reproductive").strip() or "Reproductive"
 
+                # Clean input state/district names to look up baseline Soil_Type & LGD code.
                 c_st_val = ""
                 for ch in state_val.lower().replace("&", "and"):
                     if ch.isalnum():
@@ -474,6 +577,7 @@ def predict(item: PredictRequest):
 
                 soil_type = str(info.get("Soil_Type") or "Loamy")
 
+                # 1) Lookup or insert parent row in `districts` table (prevents duplicates).
                 cursor.execute(
                     "SELECT district_id FROM districts WHERE state_name = %s AND district_name = %s LIMIT 1",
                     (state_val, district_val),
@@ -507,6 +611,7 @@ def predict(item: PredictRequest):
                     )
                     district_id = cursor.lastrowid
 
+                # 2) Lookup or insert parent row in `crops` table using (crop_name, growth_stage).
                 cursor.execute(
                     "SELECT crop_id FROM crops WHERE crop_name = %s AND growth_stage = %s LIMIT 1",
                     (crop_val, stage_val),
@@ -521,6 +626,7 @@ def predict(item: PredictRequest):
                     )
                     crop_id = cursor.lastrowid
 
+                # 3) Insert fresh soil chemistry & moisture snapshot into `soil_info`.
                 soil_moist = float(raw_df["effective_soil_wetness"].iloc[0])
                 soil_ph_val = float(raw_df["soil_ph"].iloc[0])
                 soil_soc_val = float(raw_df["soil_organic_carbon"].iloc[0])
@@ -532,6 +638,8 @@ def predict(item: PredictRequest):
                 )
                 soil_id = cursor.lastrowid
 
+                # 4) Link assessment to an existing `farmers` record (by farmer_id or name),
+                #    or automatically create a new farmer record if a name was typed in Predictor.
                 if item.farmer_id is not None:
                     cursor.execute("SELECT farmer_id FROM farmers WHERE farmer_id = %s LIMIT 1", (item.farmer_id,))
                     f_row = cursor.fetchone()
@@ -559,6 +667,7 @@ def predict(item: PredictRequest):
                 temp_val = float(raw_df["temperature"].iloc[0])
                 hum_val = float(raw_df["humidity"].iloc[0])
 
+                # 5) Insert main ML assessment into `irrigation_predictions` (linked by 4 Foreign Keys).
                 cursor.execute(
                     "INSERT INTO irrigation_predictions (farmer_id, district_id, crop_id, soil_id, temperature, "
                     "humidity, rainfall, soil_moisture, soil_ph, soil_organic_carbon, stress_level, stress_code, "
@@ -586,6 +695,7 @@ def predict(item: PredictRequest):
                 )
                 pred_id = cursor.lastrowid
 
+                # 6) Append human-readable log entry to `prediction_history` and commit transaction.
                 action_note = f"{stress_label} stress (Priority {priority_index}) for {crop_val} in {district_val}, {state_val}"
                 cursor.execute(
                     "INSERT INTO prediction_history (prediction_id, farmer_id, action_note) VALUES (%s, %s, %s)",
@@ -595,6 +705,7 @@ def predict(item: PredictRequest):
                 db_saved = True
                 db_msg = "Prediction saved to MySQL"
             except Exception as exc:
+                # Roll back partial inserts if any SQL constraint fails so database stays consistent.
                 conn.rollback()
                 pred_id = None
                 saved_farmer_id = None
@@ -604,6 +715,7 @@ def predict(item: PredictRequest):
                 cursor.close()
                 conn.close()
 
+    # Copy processed input values into JSON-safe Python floats for response transparency.
     input_features_out = {}
     for col in feature_cols:
         input_features_out[col] = float(raw_df[col].iloc[0])
@@ -643,6 +755,12 @@ def predict(item: PredictRequest):
     }
 
 
+# ------------------------------------------------------------------------------
+# ENDPOINT 4: POST /api/predict/crop-stress (MULTI-MODEL SIMULATION API)
+# ------------------------------------------------------------------------------
+# Allows API clients (Postman / automated tests) to compare Random Forest,
+# Decision Tree, Logistic Regression, and K-Nearest Neighbors classifiers side-by-side.
+# Also uses our runtime Degree-2 Polynomial regressor (model_poly_deficit) for water deficit.
 @app.post("/api/predict/crop-stress")
 def predict_crop_stress(item: CropStressSimRequest):
     if item.temperature is not None:
@@ -678,6 +796,7 @@ def predict_crop_stress(item: CropStressSimRequest):
     )
     scaled_df = pd.DataFrame(scaler.transform(raw_df), columns=feature_cols)
 
+    # Select which trained classification model to run based on `selected_model` string.
     choice = item.selected_model or ""
     if "Tree" in choice:
         chosen_clf = model_dt
@@ -728,6 +847,11 @@ def predict_crop_stress(item: CropStressSimRequest):
     }
 
 
+# ------------------------------------------------------------------------------
+# ENDPOINT 5: POST /api/predict/irrigation-priority (REGRESSION-ONLY API)
+# ------------------------------------------------------------------------------
+# Lightweight endpoint focused solely on predicting the 0-100 Irrigation Priority Index
+# and recommended water release depth (mm) using Random Forest Regressor.
 @app.post("/api/predict/irrigation-priority")
 def predict_irrigation_priority(item: IrrigationPriorityRequest):
     temp = float(item.temperature)
@@ -779,6 +903,10 @@ def predict_irrigation_priority(item: IrrigationPriorityRequest):
     }
 
 
+# ------------------------------------------------------------------------------
+# ENDPOINT 6: GET /api/dataset/info (MASTER DATASET SUMMARY STATISTICS)
+# ------------------------------------------------------------------------------
+# Pre-compute national mean weather/soil indicators and class counts once at startup.
 dataset_payload = {
     "total_records": len(df_master),
     "total_districts": int(df_master["district"].nunique()),
@@ -804,9 +932,14 @@ def get_dataset_info():
     return dataset_payload
 
 
+# ------------------------------------------------------------------------------
+# ENDPOINT 7: GET /api/districts (AGGREGATED CSV DISTRICT SUMMARY LIST)
+# ------------------------------------------------------------------------------
+# Groups all CSV observations by district at startup so API clients can fetch
+# baseline climate, soil health index, LGD code, and cluster assignment in one call.
 districts_summary = []
 for d_name, grp in df_master.groupby("district"):
-    c_id = int(grp["cluster_id"].mode()[0])
+    c_id = int(grp["cluster_id"].mode()[0])  # Most frequent agro-climatic cluster for this district
     c_info = zone_profiles.get(c_id, {"name": "General Agricultural Zone", "description": ""})
     mean_ipi = round(float(grp["irrigation_priority_index"].mean()), 1)
 
@@ -870,6 +1003,13 @@ def get_districts():
     return {"total_districts": len(districts_summary), "districts": districts_summary}
 
 
+# ------------------------------------------------------------------------------
+# ENDPOINT 8: GET /api/district-profile (PREDICTOR AUTO-FILL BACKEND)
+# ------------------------------------------------------------------------------
+# Called by portal.js loadDistrictProfile(state, district) whenever the Officer
+# changes State or District dropdowns in the Predictor view (#/predictor).
+# Output: Official LGD code, dominant crop, soil stats, and `suggested_predictor_inputs`
+#         which automatically rotate the 6 UI dial knobs to realistic district baselines.
 @app.get("/api/district-profile")
 def get_district_profile(district: str, state: str = None):
     c_dt = ""
@@ -878,6 +1018,7 @@ def get_district_profile(district: str, state: str = None):
             c_dt = c_dt + ch
     target_row = None
 
+    # Try exact (state, district) lookup first, then partial state+district substring match.
     if state:
         c_st = ""
         for ch in str(state).lower().replace("&", "and"):
@@ -893,6 +1034,7 @@ def get_district_profile(district: str, state: str = None):
                         target_row = val
                         break
 
+    # Fallback lookup by district name only if state was omitted or differed slightly.
     if target_row is None:
         target_row = district_agri_index.get(c_dt)
 
@@ -920,6 +1062,7 @@ def get_district_profile(district: str, state: str = None):
     prod = int(target_row["Crop_Production"])
     yield_val = float(target_row["Crop_Yield"])
 
+    # Look up verified district soil pH & organic carbon (default 7.4 and 0.48 if absent).
     s_ph = 7.4
     s_soc = 0.48
     pair_st = ""
@@ -965,7 +1108,7 @@ def get_district_profile(district: str, state: str = None):
         },
         "suggested_predictor_inputs": {
             "temperature": temp,
-            "rainfall": round(rain / 365.0, 1),
+            "rainfall": round(rain / 365.0, 1),  # Convert annual rain back to daily average for rotary knob
             "humidity": hum,
             "effective_soil_wetness": soil_m,
             "soil_ph": s_ph,
@@ -976,6 +1119,10 @@ def get_district_profile(district: str, state: str = None):
     }
 
 
+# ------------------------------------------------------------------------------
+# ENDPOINT 9: GET /api/coverage-report (STATE-BY-STATE COMPLETENESS AUDIT)
+# ------------------------------------------------------------------------------
+# Returns per-state district counts verifying 100% map/soil/climate coverage.
 @app.get("/api/coverage-report")
 def get_coverage_report():
     rep_records = []
@@ -1007,6 +1154,10 @@ def get_coverage_report():
     }
 
 
+# ------------------------------------------------------------------------------
+# ENDPOINT 10: GET /api/districts/all (FULL 732-DISTRICT DIRECTORY)
+# ------------------------------------------------------------------------------
+# Also used as fallback by Farmer Records dropdowns if the map has not initialized yet.
 @app.get("/api/districts/all")
 def get_all_districts():
     cols = [
@@ -1028,6 +1179,12 @@ def get_all_districts():
     }
 
 
+# ------------------------------------------------------------------------------
+# SECTION 5: BATCH 732-DISTRICT PRIORITY RANKING (PRECOMPUTED AT STARTUP)
+# ------------------------------------------------------------------------------
+# Read all 732 map polygon names and their pre-summarized climate/soil attributes
+# so the Irrigation Priority table (#/ranking) and Cluster scatter (#/clusters) match
+# every polygon on the India map 1-to-1.
 with open("frontend/data/india_districts_simplified.geojson", "r") as geo_file:
     geo_districts_data = json.load(geo_file)
 with open("frontend/data/portal_data.json", "r") as portal_file:
@@ -1036,6 +1193,7 @@ with open("frontend/data/portal_data.json", "r") as portal_file:
 rows_732 = []
 district_732_meta = []
 
+# Build the exact 14-feature vector for every single one of the 732 Indian districts.
 for feature in geo_districts_data["features"]:
     st = feature["properties"]["state"]
     dt = feature["properties"]["district"]
@@ -1077,6 +1235,7 @@ for feature in geo_districts_data["features"]:
         }
     )
 
+# Scale all 732 districts together and batch-predict Priority Index & Stress Class once at boot.
 X_732_df = pd.DataFrame(rows_732, columns=feature_cols)
 df_732_scaled = pd.DataFrame(scaler.transform(X_732_df), columns=feature_cols)
 preds_732_priority = model_reg.predict(df_732_scaled)
@@ -1117,6 +1276,8 @@ for i in range(len(district_732_meta)):
         }
     )
 
+# Simple beginner-friendly Insertion Sort (descending by irrigation_priority_index)
+# so #1 is always the highest urgency district (avoids lambdas/key helpers).
 for idx in range(1, len(ranked_districts)):
     key_row = ranked_districts[idx]
     j = idx - 1
@@ -1125,6 +1286,7 @@ for idx in range(1, len(ranked_districts)):
         j -= 1
     ranked_districts[j + 1] = key_row
 
+# Assign sequential 1..732 ranks and compute High / Medium / Low summary counts.
 high_count = 0
 medium_count = 0
 low_count = 0
@@ -1158,11 +1320,17 @@ priority_response = {
 }
 
 
+# ENDPOINT 11: GET /api/irrigation/priority -> Powers #/ranking KPI cards, Top-10 chart & table.
 @app.get("/api/irrigation/priority")
 def get_irrigation_priority():
     return priority_response
 
 
+# ------------------------------------------------------------------------------
+# SECTION 6: UNSUPERVISED K-MEANS CLUSTERING & 2D PCA PROJECTION
+# ------------------------------------------------------------------------------
+# Group all 732 districts by pure physical weather/soil variables (excluding crop/stage)
+# into 4 natural agro-climatic zones for regional policy planning (#/clusters).
 clustering_features = [
     "temperature",
     "rainfall",
@@ -1175,12 +1343,16 @@ clustering_features = [
     "et0",
     "etc",
 ]
+# Standardize clustering features first so large-scale values like rainfall/temp do not dominate soil wetness (0-1).
 cluster_scaler = StandardScaler()
 x_clusters_scaled = cluster_scaler.fit_transform(X_732_df[clustering_features])
 
+# Run K-Means with k=4 clusters and fixed random_state=42 for reproducible zones.
 kmeans_model = KMeans(n_clusters=4, random_state=42, n_init=10)
 cluster_ids = kmeans_model.fit_predict(x_clusters_scaled)
 
+# Compress 10 standardized dimensions down to 2 coordinates (PC1, PC2) using PCA
+# so the browser can draw an interactive 2D SVG scatter plot capturing ~86.86% variance.
 pca_model = PCA(n_components=2, random_state=42)
 pca_coords = pca_model.fit_transform(x_clusters_scaled)
 
@@ -1206,6 +1378,7 @@ for i in range(len(district_732_meta)):
         }
     )
 
+# Compute aggregate statistics (district count & mean temp/rain/soil/priority) per zone 0..3.
 clusters_summary_data = {}
 for cid in range(4):
     zone = zone_profiles[cid]
@@ -1256,11 +1429,13 @@ clusters_response = {
 }
 
 
+# ENDPOINT 12: GET /api/clusters/regions -> Powers #/clusters PCA plot, zone cards & table.
 @app.get("/api/clusters/regions")
 def get_clusters_regions():
     return clusters_response
 
 
+# Load empirical Kaggle Version 5 test-set evaluation metrics (accuracy, F1, R2, confusion matrix).
 if os.path.exists("backend/model_evaluation_metrics.json"):
     eval_path = "backend/model_evaluation_metrics.json"
 else:
@@ -1270,11 +1445,19 @@ with open(eval_path, "r") as eval_file:
     evaluation_metrics = json.load(eval_file)
 
 
+# ENDPOINT 13: GET /api/models/evaluation -> Powers #/benchmarks KPI cards & confusion matrix.
 @app.get("/api/models/evaluation")
 def get_models_evaluation():
     return evaluation_metrics
 
 
+# ------------------------------------------------------------------------------
+# SECTION 7: MYSQL DATABASE HEALTH & FARMER / PREDICTION CRUD ENDPOINTS
+# ------------------------------------------------------------------------------
+
+# ENDPOINT 14: GET /api/db/health -> Called by Farmer Records page (#/farmers) banner.
+# Returns {connected: true, farmers_count, predictions_count} when MySQL is running,
+# or {connected: false, error} gracefully without crashing if MySQL is offline.
 @app.get("/api/db/health")
 def get_db_health():
     conn = None
@@ -1305,6 +1488,9 @@ def get_db_health():
         conn.close()
 
 
+# ENDPOINT 15: GET /api/farmers -> Read registered farmers sorted newest-first.
+# Joins irrigation_predictions using LEFT JOIN + COUNT() so each farmer displays
+# how many saved ML inspections belong to them (0 if none yet).
 @app.get("/api/farmers")
 def list_farmers(search: str = ""):
     conn = None
@@ -1328,6 +1514,7 @@ def list_farmers(search: str = ""):
         )
         params = ()
         if query_text:
+            # Parameterized %s placeholders keep SQL queries safe from SQL injection.
             like_val = f"%{query_text}%"
             sql += (
                 "WHERE f.farmer_name LIKE %s OR f.district_name LIKE %s OR f.state_name LIKE %s "
@@ -1338,6 +1525,7 @@ def list_farmers(search: str = ""):
         cursor.execute(sql, params)
 
         rows = cursor.fetchall()
+        # Convert MySQL DECIMAL and DATETIME objects into clean floats/strings for JSON output.
         for row in rows:
             if row.get("land_area_acres") is not None:
                 row["land_area_acres"] = float(row["land_area_acres"])
@@ -1359,6 +1547,8 @@ def list_farmers(search: str = ""):
         conn.close()
 
 
+# ENDPOINT 16: POST /api/farmers -> Create a new farmer record from the #/farmers form.
+# Returns the newly created farmer row (using cursor.lastrowid) with HTTP 200.
 @app.post("/api/farmers")
 def create_farmer(item: FarmerRequest):
     if not item.farmer_name.strip():
@@ -1421,6 +1611,8 @@ def create_farmer(item: FarmerRequest):
         conn.close()
 
 
+# ENDPOINT 17: PUT /api/farmers/{farmer_id} -> Update an existing farmer profile by ID.
+# Verifies farmer existence first (returns HTTP 404 if missing), then saves edited values.
 @app.put("/api/farmers/{farmer_id}")
 def update_farmer(farmer_id: int, item: FarmerRequest):
     if not item.farmer_name.strip():
@@ -1490,6 +1682,8 @@ def update_farmer(farmer_id: int, item: FarmerRequest):
         conn.close()
 
 
+# ENDPOINT 18: DELETE /api/farmers/{farmer_id} -> Remove a farmer record.
+# Due to ON DELETE CASCADE in SQL schema, child predictions linked to that farmer also delete cleanly.
 @app.delete("/api/farmers/{farmer_id}")
 def delete_farmer(farmer_id: int):
     conn = None
@@ -1518,6 +1712,9 @@ def delete_farmer(farmer_id: int):
         conn.close()
 
 
+# ENDPOINT 19: GET /api/predictions/history -> Read saved ML assessments (up to 100 latest rows).
+# Combines all 6 tables (irrigation_predictions + farmers + districts + crops + soil_info + prediction_history)
+# using SQL JOINs so the UI table displays complete human-readable context in one query.
 @app.get("/api/predictions/history")
 def list_prediction_history(farmer_id: Optional[int] = None, search: str = ""):
     conn = None
@@ -1595,6 +1792,7 @@ def list_prediction_history(farmer_id: Optional[int] = None, search: str = ""):
         conn.close()
 
 
+# ENDPOINT 20: DELETE /api/predictions/{prediction_id} -> Remove one saved prediction row.
 @app.delete("/api/predictions/{prediction_id}")
 def delete_prediction(prediction_id: int):
     conn = None
@@ -1623,4 +1821,10 @@ def delete_prediction(prediction_id: int):
         conn.close()
 
 
+# ------------------------------------------------------------------------------
+# SECTION 8: STATIC FRONTEND MOUNT (/app)
+# ------------------------------------------------------------------------------
+# Serves index.html, portal.css, portal.js, and GeoJSON files directly at /app/
+# so both the UI and API share the exact same host (avoiding browser port hassles).
+# Mounted last so explicit API routes above take priority over static paths.
 app.mount("/app", StaticFiles(directory="frontend", html=True), name="frontend")

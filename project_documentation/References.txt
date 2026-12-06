@@ -1,0 +1,87 @@
+KRISHIJAL — Crop Stress and Irrigation Priority Decision Support System
+Academic Literature References & Technical Bibliography (KMIT SDC-1, 2026-27)
+
+================================================================================
+SECTION A — PEER-REVIEWED ACADEMIC REFERENCES
+================================================================================
+
+[1] Breiman, L. (2001). Random forests. Machine Learning, 45(1), 5–32.
+    Springer. DOI: https://doi.org/10.1023/A:1010933404324
+
+[2] Allen, R. G., Pereira, L. S., Raes, D., & Smith, M. (1998). Crop
+    evapotranspiration — Guidelines for computing crop water requirements.
+    FAO Irrigation and Drainage Paper No. 56. Food and Agriculture Organization
+    of the United Nations (FAO), Rome.
+
+[3] Idso, S. B., Jackson, R. D., Pinter, P. J., Jr., Reginato, R. J., &
+    Hatfield, J. L. (1981). Normalizing the stress-degree-day parameter for
+    environmental variability. Agricultural Meteorology, 24, 45–55.
+    DOI: https://doi.org/10.1016/0002-1571(81)90032-7
+
+[4] Rouse, J. W., Jr., Haas, R. H., Schell, J. A., & Deering, D. W. (1974).
+    Monitoring vegetation systems in the Great Plains with ERTS. In S. C.
+    Freden, E. Mercanti, & M. Becker (Eds.), Third ERTS-1 Symposium, NASA
+    SP-351 (pp. 309–317). NASA Goddard Space Flight Center.
+
+[5] Yang, M., Gao, P., Zhou, P., Xie, J., Sun, D., Han, X., & Wang, W. (2021).
+    Simulating canopy temperature using a Random Forest model to calculate the
+    Crop Water Stress Index of Chinese Brassica. Agronomy, 11(11), 2244.
+    DOI: https://doi.org/10.3390/agronomy11112244
+
+[6] Morchid, A., et al. (2025). An innovative smart irrigation using embedded
+    and regression-based machine learning technologies for improving water
+    security and sustainability. IEEE Access, 13, 100731–100751.
+    DOI: https://doi.org/10.1109/ACCESS.2025.3577911
+
+[7] Delineation and evaluation of management zones for site-specific nutrient
+    management using a geostatistical and fuzzy C mean cluster approach.
+    (2025). Scientific Reports, Nature Portfolio.
+    DOI: https://doi.org/10.1038/s41598-025-07283-0
+
+[8] Management zone delineation and spatial distribution of micronutrients in
+    cold-arid region of India. (2021). Environmental Monitoring and Assessment,
+    Springer. DOI: https://doi.org/10.1007/s10661-021-09216-6
+
+[9] Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B.,
+    Grisel, O., Blondel, M., Prettenhofer, P., Weiss, R., Dubourg, V.,
+    Vanderplas, J., Passos, A., Cournapeau, D., Brucher, M., Perrot, M., &
+    Duchesnay, E. (2011). Scikit-learn: Machine Learning in Python. Journal of
+    Machine Learning Research (JMLR), 12, 2825–2830.
+
+[10] McKinney, W. (2010). Data structures for statistical computing in Python.
+     In S. van der Walt & J. Millman (Eds.), Proceedings of the 9th Python in
+     Science Conference (SciPy 2010, pp. 51–56).
+     DOI: https://doi.org/10.25080/Majora-92bf1922-00a
+
+================================================================================
+SECTION B — SOFTWARE, LIBRARIES & TECHNICAL BIBLIOGRAPHY
+================================================================================
+
+[11] Ramirez, S. FastAPI Web Framework [Software]. GitHub Repository:
+     https://github.com/fastapi/fastapi | Documentation: https://fastapi.tiangolo.com/
+
+[12] Agafonkin, V., & Contributors. Leaflet.js Interactive Mapping Library
+     (v1.9.4). https://leafletjs.com/
+
+[13] Oracle Corporation. MySQL 8.0 Relational Database Reference Manual.
+     https://dev.mysql.com/doc/refman/8.0/en/
+
+[14] Pydantic Services Inc. Pydantic Data Validation and Settings Management
+     Documentation. https://docs.pydantic.dev/
+
+[15] Joblib Development Team. Joblib: Computing with Python Functions and Model
+     Serialization. https://joblib.readthedocs.io/
+
+[16] Uvicorn & Starlette ASGI Server Documentation. https://www.uvicorn.org/
+
+[17] Render Cloud Platform Documentation (Python Web Services & Blueprints).
+     https://docs.render.com/
+
+[18] KRISHIJAL Project Source Repository (Main Branch):
+     https://github.com/ruthvik-08/SDC-project
+
+[19] KRISHIJAL Executed ML Training Notebook (Kaggle Version 5):
+     https://www.kaggle.com/code/ruthvikpasupunuri/crop-stress-and-irrigation-priority-decision-suppo
+
+[20] KRISHIJAL Live Cloud Portal Deployment:
+     https://crop-stress-and-irrigation-priority.onrender.com/app/

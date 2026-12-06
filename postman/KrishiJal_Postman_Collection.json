@@ -33,9 +33,14 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/",
-              "host": ["{{base_url}}"],
-              "path": [""]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                ""
+              ]
+            },
+            "description": "Returns portal overview, all available endpoint paths, dataset totals, and /app/ link."
           }
         },
         {
@@ -45,9 +50,14 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/health",
-              "host": ["{{base_url}}"],
-              "path": ["health"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Confirms all 7 .pkl Scikit-Learn artifacts and scaler loaded into RAM at startup."
           }
         },
         {
@@ -57,12 +67,20 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/db/health",
-              "host": ["{{base_url}}"],
-              "path": ["api", "db", "health"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "db",
+                "health"
+              ]
+            },
+            "description": "Checks MySQL crop_stress_db connectivity and counts registered farmers & saved predictions."
           }
         }
-      ]
+      ],
+      "description": "Verify server status, loaded .pkl ML models, and live MySQL connection."
     },
     {
       "name": "2. Machine Learning Predictions",
@@ -83,9 +101,14 @@
             },
             "url": {
               "raw": "{{base_url}}/predict",
-              "host": ["{{base_url}}"],
-              "path": ["predict"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "predict"
+              ]
+            },
+            "description": "Primary ML endpoint called by #/predictor UI. Scales 14 features, runs Random Forest Classifier + Regressor, computes ET0/ETc/NDVI, and logs records to MySQL."
           }
         },
         {
@@ -104,9 +127,14 @@
             },
             "url": {
               "raw": "{{base_url}}/predict",
-              "host": ["{{base_url}}"],
-              "path": ["predict"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "predict"
+              ]
+            },
+            "description": "Negative test: sends text instead of number for temperature to confirm Pydantic rejects malformed payloads with HTTP 422."
           }
         },
         {
@@ -125,9 +153,16 @@
             },
             "url": {
               "raw": "{{base_url}}/api/predict/crop-stress",
-              "host": ["{{base_url}}"],
-              "path": ["api", "predict", "crop-stress"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "predict",
+                "crop-stress"
+              ]
+            },
+            "description": "Compares Random Forest, Decision Tree, Logistic Regression, or KNN alongside Degree-2 Polynomial daily water deficit."
           }
         },
         {
@@ -146,12 +181,20 @@
             },
             "url": {
               "raw": "{{base_url}}/api/predict/irrigation-priority",
-              "host": ["{{base_url}}"],
-              "path": ["api", "predict", "irrigation-priority"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "predict",
+                "irrigation-priority"
+              ]
+            },
+            "description": "Runs Random Forest Regressor priority scoring and irrigation depth rules without writing to MySQL."
           }
         }
-      ]
+      ],
+      "description": "Send weather, soil, and crop inputs to FastAPI POST routes and inspect ML predictions or Pydantic 422 validation."
     },
     {
       "name": "3. Dataset, Priority, Clusters & Benchmarks",
@@ -163,9 +206,16 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/dataset/info",
-              "host": ["{{base_url}}"],
-              "path": ["api", "dataset", "info"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "dataset",
+                "info"
+              ]
+            },
+            "description": "Returns master CSV record counts, crop list, national averages, and class distributions."
           }
         },
         {
@@ -175,9 +225,15 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/districts",
-              "host": ["{{base_url}}"],
-              "path": ["api", "districts"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "districts"
+              ]
+            },
+            "description": "Returns grouped CSV statistics including climate, LGD codes, soil health index, and cluster zone."
           }
         },
         {
@@ -187,13 +243,25 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/district-profile?state=Telangana&district=Karimnagar",
-              "host": ["{{base_url}}"],
-              "path": ["api", "district-profile"],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "district-profile"
+              ],
               "query": [
-                {"key": "state", "value": "Telangana"},
-                {"key": "district", "value": "Karimnagar"}
+                {
+                  "key": "state",
+                  "value": "Telangana"
+                },
+                {
+                  "key": "district",
+                  "value": "Karimnagar"
+                }
               ]
-            }
+            },
+            "description": "Provides district baseline climate/soil metadata used by the Predictor UI dropdowns to auto-fill rotary knobs."
           }
         },
         {
@@ -203,9 +271,15 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/coverage-report",
-              "host": ["{{base_url}}"],
-              "path": ["api", "coverage-report"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "coverage-report"
+              ]
+            },
+            "description": "Audits state-by-state district counts verifying 100% map and predictor coverage."
           }
         },
         {
@@ -215,9 +289,16 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/districts/all",
-              "host": ["{{base_url}}"],
-              "path": ["api", "districts", "all"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "districts",
+                "all"
+              ]
+            },
+            "description": "Lists all baseline district records; used as fallback by Farmer Records state/district selectors."
           }
         },
         {
@@ -227,9 +308,16 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/irrigation/priority",
-              "host": ["{{base_url}}"],
-              "path": ["api", "irrigation", "priority"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "irrigation",
+                "priority"
+              ]
+            },
+            "description": "Returns all 732 districts sorted descending from Rank #1 (highest urgency) powering #/ranking."
           }
         },
         {
@@ -239,9 +327,16 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/clusters/regions",
-              "host": ["{{base_url}}"],
-              "path": ["api", "clusters", "regions"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "clusters",
+                "regions"
+              ]
+            },
+            "description": "Returns 4 K-Means agro-climatic zone profiles and 2D PCA coordinates powering #/clusters."
           }
         },
         {
@@ -251,12 +346,20 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/models/evaluation",
-              "host": ["{{base_url}}"],
-              "path": ["api", "models", "evaluation"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "models",
+                "evaluation"
+              ]
+            },
+            "description": "Serves verified Kaggle Version 5 accuracy, R2, MAE, and 4x4 confusion matrix metrics powering #/benchmarks."
           }
         }
-      ]
+      ],
+      "description": "Fetch precomputed 732-district priority rankings, K-Means/PCA clusters, and Kaggle evaluation metrics."
     },
     {
       "name": "4. MySQL Farmer Records & Prediction History CRUD",
@@ -268,9 +371,15 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/farmers",
-              "host": ["{{base_url}}"],
-              "path": ["api", "farmers"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "farmers"
+              ]
+            },
+            "description": "Queries MySQL farmers table left-joined with prediction counts; supports ?search= filtering."
           }
         },
         {
@@ -289,9 +398,15 @@
             },
             "url": {
               "raw": "{{base_url}}/api/farmers",
-              "host": ["{{base_url}}"],
-              "path": ["api", "farmers"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "farmers"
+              ]
+            },
+            "description": "Inserts a new farmer into MySQL crop_stress_db and returns HTTP 200 with generated farmer_id."
           }
         },
         {
@@ -310,9 +425,16 @@
             },
             "url": {
               "raw": "{{base_url}}/api/farmers/{{farmer_id}}",
-              "host": ["{{base_url}}"],
-              "path": ["api", "farmers", "{{farmer_id}}"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "farmers",
+                "{{farmer_id}}"
+              ]
+            },
+            "description": "Updates an existing farmer row in MySQL; returns HTTP 404 if farmer_id does not exist."
           }
         },
         {
@@ -322,9 +444,16 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/farmers/{{farmer_id}}",
-              "host": ["{{base_url}}"],
-              "path": ["api", "farmers", "{{farmer_id}}"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "farmers",
+                "{{farmer_id}}"
+              ]
+            },
+            "description": "Deletes a farmer and cascades removal of linked prediction history rows via ON DELETE CASCADE."
           }
         },
         {
@@ -334,9 +463,16 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/predictions/history",
-              "host": ["{{base_url}}"],
-              "path": ["api", "predictions", "history"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "predictions",
+                "history"
+              ]
+            },
+            "description": "Runs a multi-table SQL JOIN across all 6 tables returning up to 100 latest inspection records."
           }
         },
         {
@@ -346,12 +482,20 @@
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/predictions/{{prediction_id}}",
-              "host": ["{{base_url}}"],
-              "path": ["api", "predictions", "{{prediction_id}}"]
-            }
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "predictions",
+                "{{prediction_id}}"
+              ]
+            },
+            "description": "Deletes a single saved prediction assessment from MySQL."
           }
         }
-      ]
+      ],
+      "description": "Create, Read, Update, and Delete farmers in MySQL crop_stress_db and audit saved prediction history."
     }
   ]
 }
