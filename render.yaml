@@ -1,13 +1,11 @@
-# Render Cloud deployment blueprint (https://docs.render.com/)
-# Tells Render how to build dependencies and launch the KrishiJal FastAPI server.
 services:
   - type: web
-    name: krishijal-decision-support   # Public service name on Render
+    name: krishijal-decision-support
     runtime: python
-    buildCommand: pip install -r requirements.txt  # Installs FastAPI, Scikit-Learn, pandas, MySQL connector
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT  # Launches FastAPI (backend/main.py via main.py symlink) on Render's assigned $PORT
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: PYTHON_VERSION
-        value: 3.11.9                 # Matches compatible Python 3.11 runtime for pinned wheels
-    healthCheckPath: /health          # Render polls GET /health to verify zero-downtime startup & loaded ML models
-    autoDeploy: true                  # Re-deploys automatically on new commits pushed to GitHub main branch
+        value: 3.11.9
+    healthCheckPath: /health
+    autoDeploy: true

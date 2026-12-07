@@ -1,45 +1,30 @@
 <!DOCTYPE html>
-<!-- ============================================================================
-  KRISHIJAL FRONTEND SINGLE-PAGE PORTAL (frontend/index.html)
-  ============================================================================
-  Architecture Note:
-    Served statically by FastAPI at http://127.0.0.1:8000/app/.
-    Instead of loading separate HTML files per page, all 7 screens (Home +
-    6 modules: #/map, #/predictor, #/ranking, #/benchmarks, #/clusters, #/farmers)
-    live inside this one HTML document and are shown/hidden smoothly by route()
-    in portal.js based on the URL hash (#/...).
-  ============================================================================ -->
+
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <!-- Synchronized by toggleSiteTheme() in portal.js to switch Light/Dark appearance -->
+
   <meta name="color-scheme" content="light dark" id="color-scheme-meta">
   <script>
-    // Runs immediately before the page paints to prevent a white-screen flash in Dark Mode.
-    // Reads any saved user choice from localStorage or falls back to the OS theme setting.
-    var initSavedTheme = null;
-    try { initSavedTheme = localStorage.getItem("color-scheme"); } catch (e) {}
-    var initScheme = initSavedTheme || "light dark";
-    var initMeta = document.getElementById("color-scheme-meta");
-    if (initMeta) initMeta.content = initScheme;
-    var initPrefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-    if (initScheme === "dark" || (initScheme === "light dark" && initPrefersDark)) {
-      document.documentElement.dataset.theme = "dark";
-    }
+        var initSavedTheme = null;
+        try { initSavedTheme = localStorage.getItem("color-scheme"); } catch (e) {}
+        var initScheme = initSavedTheme || "light dark";
+        var initMeta = document.getElementById("color-scheme-meta");
+        if (initMeta) initMeta.content = initScheme;
+        var initPrefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (initScheme === "dark" || (initScheme === "light dark" && initPrefersDark)) {
+          document.documentElement.dataset.theme = "dark";
+        }
   </script>
   <title>KrishiJal – Crop Stress &amp; Irrigation Intelligence Portal</title>
-  <!-- Google Fonts (Inter UI font + JetBrains Mono numbers), Leaflet GIS CSS, and custom styles -->
+
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="portal.css?v=9">
 </head>
 <body>
 
-  <!-- =========================================================================
-       STICKY TOP NAVIGATION BAR (Visible across all views)
-       Links use hash routes (#/...) intercepted by window.onhashchange -> route()
-       ========================================================================= -->
   <nav class="top" aria-label="Primary">
     <b>Krishi<span>Jal</span></b>
     <span class="sp"></span>
@@ -51,10 +36,10 @@
       <a href="#/benchmarks" class="nav-link" id="nav-benchmarks">ML Benchmarks</a>
       <a href="#/clusters" class="nav-link" id="nav-clusters">Agro-Climatic Clusters</a>
       <a href="#/farmers" class="nav-link" id="nav-farmers">Farmer Records</a>
-      <!-- Sliding highlight line positioned dynamically under the active nav link by updateNavIndicator() -->
+
       <div class="nav-indicator" id="nav-indicator"></div>
     </div>
-    <!-- Light / Dark Mode Switch wired to toggleSiteTheme() in portal.js -->
+
     <button type="button" class="nav-theme-toggle" id="nav-theme-toggle" aria-label="Toggle color theme" aria-pressed="false">
       <span class="theme-opt theme-to-dark">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -67,10 +52,6 @@
     </button>
   </nav>
 
-  <!-- =========================================================================
-       MODULE 0: HOME DASHBOARD PORTAL (#/)
-       Displays the Hero banner and 6 launch cards (with Genie zoom animation).
-       ========================================================================= -->
   <main id="view-home" class="subview on">
 
     <section class="hero">
@@ -94,7 +75,6 @@
       <h2>Agricultural Intelligence &amp; Decision Portals</h2>
       <p class="sec-desc">Monitor district crop conditions, compare irrigation priority scores, inspect agro-climatic indicators, validate ML benchmarks, and manage field farmer logs for water allocation decisions.</p>
 
-      <!-- Each nav-card stores data-target="#/..." used by portal.js to trigger genieExpand transition -->
       <div class="cards-grid">
 
         <a class="nav-card" href="#/map" data-target="#/map" id="card-geo">
@@ -179,7 +159,7 @@
 
         <a class="nav-card" href="#/benchmarks" data-target="#/benchmarks" id="card-bench">
           <div class="card-preview ml-preview">
-            <!-- Populated dynamically from GET /api/models/evaluation via renderModelBenchmarks() -->
+
             <div class="mini-metric-grid">
               <div class="mini-metric-box">
                 <div class="mini-metric-val" id="home-bm-acc">--</div>
@@ -260,13 +240,8 @@
     </section>
   </main>
 
-  <!-- =========================================================================
-       MODULE 1: INTERACTIVE GEOSPATIAL MAP (#/map)
-       Loads 732 district polygons + 37 state borders into Leaflet (#map) using
-       data/india_*.geojson & portal_data.json, then calls POST /predict on click.
-       ========================================================================= -->
   <div id="app" data-basemap="dark">
-    <!-- Left vertical map tool rail (zoom in/out, reset camera, layer drawer, theme) -->
+
     <div class="rail" aria-label="Map Tools">
       <button type="button" id="map-zoom-in" title="Zoom In">+</button>
       <button type="button" id="map-zoom-out" title="Zoom Out">&minus;</button>
@@ -275,7 +250,6 @@
       <button type="button" id="theme" class="bot" title="Toggle Interface Contrast">&#9788;</button>
     </div>
 
-    <!-- Map top control bar: India -> State -> District breadcrumbs, State dropdown & autocomplete search -->
     <div class="bar">
       <div class="geo-breadcrumbs" aria-label="Geographical Hierarchy">
         <span class="pill" id="pill" title="Click to return to Entire India">INDIA</span>
@@ -296,7 +270,6 @@
       <a href="#/" class="ibtn" title="Close Map and return to Home">&#10005;</a>
     </div>
 
-    <!-- Leaflet renders SVG district polygons and OpenStreetMap/Esri tiles inside #map -->
     <div id="map"></div>
     <div class="geo-grid-overlay" aria-hidden="true"></div>
     <div class="geo-scan-overlay" aria-hidden="true"></div>
@@ -306,7 +279,6 @@
       <span id="geo-loading-text">Loading geospatial boundaries...</span>
     </div>
 
-    <!-- Floating switches: change metric overlay (Stress/IPI/Wetness) or basemap tiles (Satellite/Dark/Light) -->
     <div class="geo-top-controls">
       <div class="layer-dock" id="layer-dock" role="group" aria-label="Agricultural Risk Layers">
         <button type="button" class="ld-btn active" data-layer="stress" id="btn-layer-stress">Crop Stress</button>
@@ -336,17 +308,11 @@
       </div>
     </div>
 
-    <!-- Bottom-left legend, floating mouse hover tooltip, and right District ML Intelligence sidebar -->
     <div class="geo-legend-card" id="map-legend" aria-label="Map Legend"></div>
     <div class="geo-tooltip" id="map-tooltip" role="tooltip" aria-hidden="true"></div>
     <aside class="info geo-intel-panel" id="info" aria-label="Geospatial Intelligence Panel"></aside>
   </div>
 
-  <!-- =========================================================================
-       MODULE 2: LIVE ML PREDICTOR WORKSTATION (#/predictor)
-       Left column collects farmer link + location baseline + 6 rotary knobs.
-       Clicking Predict sends JSON via fetch("POST /predict") to Random Forest models.
-       ========================================================================= -->
   <section id="view-predictor" class="subview">
     <div class="view-header">
       <span class="tag">Irrigation Officer Decision Engine</span>
@@ -357,7 +323,6 @@
     <div class="sec" style="padding-top:0;">
       <div class="predictor-layout">
 
-        <!-- Left Column: Officer Field & District Input Form -->
         <div class="pred-card">
           <div class="station-header">
             <h3>Officer Field &amp; District Control Station</h3>
@@ -367,7 +332,6 @@
 
           <form id="pred-form" onsubmit="return false;">
 
-            <!-- Optional MySQL farmer selection: auto-saves assessment into prediction_history -->
             <div class="control-module" style="margin-bottom:16px;">
               <div class="module-header">
                 <span class="module-title">Field Beneficiary Record (Auto-Save to MySQL)</span>
@@ -395,7 +359,6 @@
               </div>
             </div>
 
-            <!-- Searchable State & District selectors calling GET /api/district-profile -->
             <div class="form-grid-2">
               <div class="form-field">
                 <label for="pred-state">State / UT</label>
@@ -409,7 +372,6 @@
               </div>
             </div>
 
-            <!-- Read-only card displaying verified LGD code, dominant crop, and climate baseline -->
             <div class="district-profile-card" id="pred-district-profile">
               <div class="profile-header">
                 <span class="profile-title">Verified District Profile</span>
@@ -460,7 +422,6 @@
               </div>
             </div>
 
-            <!-- Interactive SVG Rotary Dial Controls for Atmospheric Weather (drag, wheel, arrows, or type exact number) -->
             <div class="control-module">
               <div class="module-header">
                 <span class="module-title">Atmospheric &amp; Weather Station</span>
@@ -560,7 +521,6 @@
               </div>
             </div>
 
-            <!-- Interactive SVG Rotary Dial Controls for Soil Moisture & Chemistry -->
             <div class="control-module">
               <div class="module-header">
                 <span class="module-title">Soil Moisture &amp; Chemistry Station</span>
@@ -660,7 +620,6 @@
               </div>
             </div>
 
-            <!-- One-click demonstration presets wired in initPredictorForm() -->
             <div class="presets-section" style="margin-top:14px;">
               <span class="presets-title" style="font-size:11px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:0.5px;">Simulation Baseline Scenarios:</span>
               <div class="preset-chips" style="margin-top:8px;">
@@ -671,14 +630,12 @@
               </div>
             </div>
 
-            <!-- Triggers runPredictionInference() -> POST /predict -> renderPredictionResults() -->
             <button type="button" id="btn-run-predict" class="btn fill btn-predict" style="width:100%;font-size:15px;margin-top:12px;padding:12px;">
               Predict
             </button>
           </form>
         </div>
 
-        <!-- Right Column: Prediction Results Display Card (Populated after POST /predict) -->
         <div class="pred-card" id="pred-results-container">
           <div class="results-empty" id="results-empty">
             <div class="empty-icon-svg" style="margin-bottom:12px;opacity:0.75;">
@@ -750,7 +707,6 @@
               <p id="res-advisory-text">Rapid soil moisture depletion observed. Schedule irrigation within 24–48 hours.</p>
             </div>
 
-            <!-- Agronomic balance metrics computed inside POST /predict on backend/main.py -->
             <div style="font-size:12px;color:var(--mute);margin-bottom:18px;display:flex;gap:16px;flex-wrap:wrap;">
               <span>Ref ET₀: <b id="res-et0" class="mono" style="color:var(--ink);">5.67 mm</b></span>
               <span>Crop ETc: <b id="res-etc" class="mono" style="color:var(--ink);">6.24 mm</b></span>
@@ -772,13 +728,11 @@
               </div>
             </div>
 
-            <!-- Database confirmation badge shown after MySQL stores the inspection record -->
             <div class="pred-db-pill" id="res-db-pill" style="display:none;margin-top:14px;">
               <span id="res-db-text">Saved to MySQL crop_stress_db</span>
               <a href="#/farmers" style="color:var(--teal);font-weight:700;text-decoration:underline;">View History &rarr;</a>
             </div>
 
-            <!-- Deep-links the active prediction straight onto the Leaflet map with cached ML output -->
             <button type="button" id="btn-view-on-map" class="btn fill" style="background:var(--teal);border-color:var(--teal);width:100%;font-size:15px;margin-top:12px;">
               View &amp; Highlight District on India Map &rarr;
             </button>
@@ -788,11 +742,6 @@
     </div>
   </section>
 
-  <!-- =========================================================================
-       MODULE 3: IRRIGATION PRIORITY RANKING (#/ranking)
-       Populated by loadPriorityData() -> GET /api/irrigation/priority.
-       Supports multi-district comma search, state/tier filters, sorting & pagination.
-       ========================================================================= -->
   <section id="view-ranking" class="subview">
     <div class="view-header">
       <span class="tag">Irrigation Allocation Decision Engine</span>
@@ -802,7 +751,6 @@
 
     <div class="sec" style="padding-top:0;">
 
-      <!-- National Summary KPI Strip -->
       <div class="kpi-row">
         <div class="kpi-card">
           <div class="kpi-lbl">Total Monitored Districts</div>
@@ -826,7 +774,6 @@
         </div>
       </div>
 
-      <!-- Search + State filter + Tier buttons wired in portal.js filterRankings() -->
       <div class="toolbar">
         <input type="text" id="ranking-search" placeholder="Search or compare districts (e.g. Bikaner, Khammam, Rajasthan)…">
         <select id="ranking-state-filter">
@@ -840,13 +787,11 @@
         </div>
       </div>
 
-      <!-- Horizontal Top-10 Priority Districts Bar Chart -->
       <div class="chart-box">
         <h3>Top 10 Districts with Highest Irrigation Priority Need</h3>
         <div id="top-10-bars"></div>
       </div>
 
-      <!-- Sortable & Paginated 732-District Ranking Table -->
       <div class="table-wrapper">
         <table class="data-table" id="priority-table">
           <thead>
@@ -893,11 +838,6 @@
     </div>
   </section>
 
-  <!-- =========================================================================
-       MODULE 4: ML BENCHMARKS & KAGGLE MODEL AUDIT (#/benchmarks)
-       Populated dynamically by loadModelBenchmarks() -> GET /api/models/evaluation.
-       Renders Classification/Regression comparison tables and 4x4 Confusion Matrix.
-       ========================================================================= -->
   <section id="view-benchmarks" class="subview">
     <div class="view-header">
       <span class="tag">Empirical Audit · Kaggle Notebook</span>
@@ -955,7 +895,6 @@
         </div>
       </div>
 
-      <!-- 4x4 CSS Grid injected by renderModelBenchmarks() showing Actual vs Predicted counts -->
       <div class="chart-box" style="margin-bottom:28px;">
         <h3 id="bm-cm-title">Random Forest Classifier Confusion Matrix</h3>
         <p style="color:var(--mute);font-size:13px;margin-top:0;">Evaluated across 4 multi-class stress classes: Low, Moderate, High, Severe.</p>
@@ -999,11 +938,6 @@
     </div>
   </section>
 
-  <!-- =========================================================================
-       MODULE 5: AGRO-CLIMATIC CLUSTERS & 2D PCA ZONATION (#/clusters)
-       Populated by loadClustersData() -> GET /api/clusters/regions.
-       Plots 732 districts on an SVG PCA scatter chart colored by K-Means zone (0..3).
-       ========================================================================= -->
   <section id="view-clusters" class="subview">
     <div class="view-header">
       <span class="tag">Regional Zonation</span>
@@ -1044,7 +978,6 @@
           </button>
         </div>
 
-        <!-- SVG canvas where renderPcaScatterPlot() plots 732 <circle> points + hover tooltip -->
         <div class="pca-svg-container" id="pca-scatter-container">
           <svg class="pca-svg" id="pca-svg" viewBox="0 0 840 440" preserveAspectRatio="xMidYMid meet"></svg>
           <div class="pca-tooltip" id="pca-tooltip"></div>
@@ -1070,7 +1003,6 @@
         </div>
       </div>
 
-      <!-- Four K-Means Agro-Climatic Zone Summary Cards -->
       <div class="cluster-cards">
 
         <div class="cluster-card" style="border-top-color:#d9784f;">
@@ -1190,11 +1122,6 @@
     </div>
   </section>
 
-  <!-- =========================================================================
-       MODULE 6: FARMER RECORDS & MYSQL PREDICTION HISTORY (#/farmers)
-       Connects to /api/db/health, /api/farmers (GET/POST/PUT/DELETE), and
-       /api/predictions/history (GET/DELETE).
-       ========================================================================= -->
   <section id="view-farmers" class="subview">
     <div class="view-header">
       <span class="tag">MySQL CRUD · Officer Field Registry</span>
@@ -1203,7 +1130,7 @@
     </div>
 
     <div class="sec" style="padding-top:0;">
-      <!-- Live MySQL Health Banner updated by loadDatabasePortalData() -->
+
       <div class="db-status-banner ok" id="db-status-banner">
         <div>
           <span class="db-status-dot ok" id="db-status-dot"></span>
@@ -1232,7 +1159,6 @@
         </div>
       </div>
 
-      <!-- Create / Edit Farmer Form: hidden #farmer-edit-id switches POST create vs PUT update -->
       <div class="pred-card" style="margin-bottom:28px;">
         <div class="station-header">
           <h3 id="farmer-form-title">Add New Farmer</h3>
@@ -1312,7 +1238,6 @@
         </form>
       </div>
 
-      <!-- Paginated & State-Filtered Registered Farmers Table (default 10/page prevents long scroll) -->
       <div class="chart-box">
         <h3>Registered Farmers Directory</h3>
         <div class="toolbar">
@@ -1356,7 +1281,6 @@
         </div>
       </div>
 
-      <!-- Prediction Audit Log joined across 6 MySQL tables via GET /api/predictions/history -->
       <div class="chart-box">
         <h3>Saved Irrigation Prediction History</h3>
         <div class="toolbar">
@@ -1390,7 +1314,6 @@
     </div>
   </section>
 
-  <!-- Load Leaflet mapping engine first, then main application controller portal.js -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="portal.js?v=11"></script>
 </body>
